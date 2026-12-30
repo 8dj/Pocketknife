@@ -17,8 +17,8 @@ concurrency:
 jobs:
   ipa:
     name: IPA
-    # GitHub's Apple Silicon Macs often have no room. The Intel ones start sooner.
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    # The two jobs use different kinds of Mac, so a shortage of one doesn't hold up both.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
