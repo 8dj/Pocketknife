@@ -173,7 +173,7 @@ private struct CodeTiles: View {
     let code: String?
 
     var body: some View {
-        let digits = code.map(Array.init) ?? []
+        let digits = Array(code ?? "")
         HStack(spacing: 6) {
             ForEach(0..<6, id: \.self) { index in
                 Text(index < digits.count ? String(digits[index]) : "•")

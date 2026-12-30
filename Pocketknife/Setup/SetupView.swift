@@ -99,13 +99,13 @@ struct SetupView: View {
     }
 }
 
-private struct SetupStep<Actions: View>: View {
-    enum State { case done, now, next }
+private enum StepState { case done, now, next }
 
+private struct SetupStep<Actions: View>: View {
     let number: Int
     let title: String
     let detail: String
-    let state: State
+    let state: StepState
     @ViewBuilder let actions: Actions
 
     var body: some View {

@@ -46,6 +46,8 @@ final class LocationLink: @unchecked Sendable {
 
     private func connect() throws -> OpaquePointer {
         let tunnel = try Tunnel()
+        // Swift may otherwise let go of it while the library is still using it.
+        defer { withExtendedLifetime(tunnel) {} }
         var server: OpaquePointer?
         if let error = remote_server_connect_rsd(tunnel.adapter, tunnel.handshake, &server) {
             throw LinkError(.developerServices, consuming: error)

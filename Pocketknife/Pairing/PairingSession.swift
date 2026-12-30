@@ -60,7 +60,7 @@ final class PairingSession: ObservableObject {
                 DispatchQueue.global(qos: .userInitiated).async {
                     continuation.resume(with: Result {
                         try host.waitForPairing { code in
-                            DispatchQueue.main.async { self.received(code) }
+                            Task { @MainActor in self.received(code) }
                         }
                     })
                 }
@@ -145,7 +145,9 @@ private final class LocalNetworkPermission {
             listener?.start(queue: .main)
             browser.start(queue: .main)
             // Long enough to read the question and answer it.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 45) { self.finish(false) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
+                MainActor.assumeIsolated { self.finish(false) }
+            }
         }
     }
 

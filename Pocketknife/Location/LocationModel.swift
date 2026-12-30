@@ -284,20 +284,20 @@ final class LocationModel: ObservableObject {
     }
 
     private func findRoute() {
-        guard let end else { return }
-        if start == nil {
+        guard let end = self.end else { return }
+        if self.start == nil {
             // Leave from wherever the iPhone is, real or not.
             if let here = fakeCoordinate ?? real.coordinate {
-                start = Place(name: "Where you are", area: "", coordinate: here)
+                self.start = Place(name: "Where you are", area: "", coordinate: here)
             } else {
                 isPickingStart = true
                 return
             }
         }
-        guard let start else { return }
+        guard let start = self.start else { return }
         clearPath()
         isRouting = true
-        let mode = mode
+        let mode = self.mode
         routing = Task {
             let request = MKDirections.Request()
             request.source = MKMapItem(placemark: MKPlacemark(coordinate: start.coordinate))
@@ -371,7 +371,7 @@ final class LocationModel: ObservableObject {
         ticker = nil
     }
 
-    private func perform(_ work: @escaping () async throws -> Void) {
+    private func perform(_ work: @escaping @MainActor () async throws -> Void) {
         guard !isWorking else { return }
         isWorking = true
         Task {
