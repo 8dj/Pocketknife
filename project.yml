@@ -1,0 +1,90 @@
+# XcodeGen turns this into Pocketknife.xcodeproj: https://github.com/yonaskolb/XcodeGen
+name: Pocketknife
+options:
+  deploymentTarget:
+    iOS: "17.4"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Pocketknife:
+    type: application
+    platform: iOS
+    sources:
+      - path: Pocketknife
+        excludes: ["idevice/**", "Info.plist"]
+      - path: Shared
+      - path: Licenses
+        buildPhase: resources
+    dependencies:
+      - target: PocketknifeActivity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.8dj.pocketknife
+        INFOPLIST_FILE: Pocketknife/Info.plist
+        GENERATE_INFOPLIST_FILE: false
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Pocketknife/idevice
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/Pocketknife/idevice
+        "OTHER_LDFLAGS[sdk=iphoneos*]": $(inherited) -lidevice_ffi
+        # The library only exists for real iPhones. In the Simulator the screens work and connecting doesn't.
+        "OTHER_LDFLAGS[sdk=iphonesimulator*]": $(inherited) -Xlinker -undefined -Xlinker dynamic_lookup
+
+  # The pairing code in the Dynamic Island and on the Lock Screen.
+  PocketknifeActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PocketknifeActivity
+        excludes: ["Info.plist"]
+      - path: Shared
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.8dj.pocketknife.activity
+        INFOPLIST_FILE: PocketknifeActivity/Info.plist
+        GENERATE_INFOPLIST_FILE: false
+        SKIP_INSTALL: true
+
+  LogicTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/Logic
+      - path: Pocketknife/Movement
+      - path: Pocketknife/Storage
+      - path: Pocketknife/Location/PlaceSearch.swift
+      - path: Shared/PairingCode.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.8dj.pocketknife.logic-tests
+        GENERATE_INFOPLIST_FILE: true
+
+  ScreenTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/Screens]
+    dependencies:
+      - target: Pocketknife
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.8dj.pocketknife.screen-tests
+        GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  Pocketknife:
+    build:
+      targets:
+        Pocketknife: all
+    test:
+      targets: [LogicTests, ScreenTests]
