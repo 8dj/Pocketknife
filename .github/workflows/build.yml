@@ -1,0 +1,123 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: IPA
+    # GitHub cancels jobs when no Apple Silicon Mac is free, so both jobs use Intel ones.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          xcodebuild -version
+      - name: Build
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          touch build.log
+          (while sleep 60; do echo "$(date +%T) $(grep -v '^$' build.log | tail -1 | cut -c1-200)"; done) &
+          trap "kill $!" EXIT
+          xcodebuild archive \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Pocketknife.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build.log | grep -E "error:|warning: .*Pocketknife/|BUILD|ARCHIVE|\*\*" || (tail -60 build.log; exit 1)
+      - name: Show where the build stopped
+        if: failure() || cancelled()
+        run: tail -c 6000 build.log; ps -Ao etime,%cpu,command | grep -E "swift|ld|clang|actool|xcodebuild" | grep -v grep | cut -c1-200
+      - name: Package
+        run: |
+          APP=build/Pocketknife.xcarchive/Products/Applications/Pocketknife.app
+          test -d "$APP/PlugIns/PocketknifeActivity.appex"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry Pocketknife-Full.ipa Payload
+          rm -rf Payload/Pocketknife.app/PlugIns
+          zip -qry Pocketknife-No-Widget.ipa Payload
+          ls -lh *.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pocketknife
+          path: "*.ipa"
+          if-no-files-found: error
+
+  tests:
+    name: Tests
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Pick a simulator
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          phones = [(r, d) for r in sorted(runtimes) if "iOS" in r for d in runtimes[r] if d["name"].startswith("iPhone")]
+          pro = [d for r, d in phones if r == phones[-1][0] and "Pro" in d["name"] and "Max" not in d["name"]]
+          print((pro or [phones[-1][1]])[0]["udid"])')
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID"
+          xcrun simctl location "$ID" set 35.6595,139.7005
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
+      - name: Logic tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
+      - name: Screen tests
+        run: |
+          # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
+          for try in 1 2 3; do
+            rm -rf Tests.xcresult
+            if xcodebuild test-without-building \
+              -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+              -only-testing:ScreenTests -resultBundlePath Tests.xcresult > test.log 2>&1; then
+              grep -E "Test Case|\*\*" test.log
+              exit 0
+            fi
+            grep -E "error|Test Case|\*\*" test.log || tail -40 test.log
+            grep -q "failed to initialize for UI testing" test.log || exit 1
+          done
+          exit 1
+      - name: Show what was on screen
+        if: always()
+        run: awk '/^SCREEN (light|AT)/{p=1} p{print} /^END OF SCREEN/{p=0}' test.log
+      - name: Collect screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Screenshots
+          path: screenshots
