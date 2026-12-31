@@ -30,13 +30,20 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
           xcodebuild -version
       - name: Build
+        timeout-minutes: 25
         run: |
           set -o pipefail
+          touch build.log
+          (while sleep 60; do echo "$(date +%T) $(grep -v '^$' build.log | tail -1 | cut -c1-200)"; done) &
+          trap "kill $!" EXIT
           xcodebuild archive \
             -project Pocketknife.xcodeproj -scheme Pocketknife -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/Pocketknife.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee build.log | grep -E "error:|warning: .*Pocketknife/|BUILD|ARCHIVE|\*\*" || (tail -60 build.log; exit 1)
+      - name: Show where the build stopped
+        if: failure() || cancelled()
+        run: tail -c 6000 build.log; ps -Ao etime,%cpu,command | grep -E "swift|ld|clang|actool|xcodebuild" | grep -v grep | cut -c1-200
       - name: Package
         run: |
           APP=build/Pocketknife.xcarchive/Products/Applications/Pocketknife.app
@@ -76,13 +83,33 @@ jobs:
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID"
           xcrun simctl location "$ID" set 35.6595,139.7005
-      - name: Test
+      - name: Build for testing
         run: |
           set -o pipefail
-          xcodebuild test \
-            -project Pocketknife.xcodeproj -scheme Pocketknife \
-            -destination "id=$SIM" -resultBundlePath Tests.xcresult \
-            | tee test.log | grep -E "error:|Test Case|BUILD|TEST|\*\*" || (tail -60 test.log; exit 1)
+          xcodebuild build-for-testing \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
+      - name: Logic tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
+      - name: Screen tests
+        run: |
+          # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
+          for try in 1 2 3; do
+            rm -rf Tests.xcresult
+            if xcodebuild test-without-building \
+              -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+              -only-testing:ScreenTests -resultBundlePath Tests.xcresult > test.log 2>&1; then
+              grep -E "Test Case|\*\*" test.log
+              exit 0
+            fi
+            grep -E "error|Test Case|\*\*" test.log || tail -40 test.log
+            grep -q "failed to initialize for UI testing" test.log || exit 1
+          done
+          exit 1
       - name: Show what was on screen
         if: always()
         run: awk '/^SCREEN (light|AT)/{p=1} p{print} /^END OF SCREEN/{p=0}' test.log
