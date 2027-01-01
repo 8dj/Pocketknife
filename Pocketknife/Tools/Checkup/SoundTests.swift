@@ -152,7 +152,7 @@ struct MicrophoneTest: View {
             .frame(height: 300)
             .animation(.linear(duration: 0.08), value: bench.level)
         } answers: {
-            Button("It doesn’t hear me") { finish(false, "The \(name.lowercased()) microphone hears nothing") }
+            Button("It doesn’t hear me") { finish(false, microphones.count > 1 ? "The \(name.lowercased()) microphone hears nothing" : "The microphone hears nothing") }
                 .buttonStyle(MainButtonStyle(tint: Theme.chip, label: Theme.text))
                 .disabled(microphones.isEmpty)
         }

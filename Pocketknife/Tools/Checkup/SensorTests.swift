@@ -224,12 +224,12 @@ struct LocationTest: View {
 struct ButtonTest: View {
     let finish: (Bool?, String?) -> Void
     @State private var pressed: Set<String> = []
-    @State private var volume: Float = 0
+    @State private var volume: Float = 0.5
     @Environment(\.scenePhase) private var scenePhase
     private let all = [("up", "Volume up"), ("down", "Volume down"), ("side", "Side button, then unlock again")]
 
     var body: some View {
-        TestPage(test: .buttons, text: "Press each of these once.", stop: { finish(nil, nil) }) {
+        TestPage(test: .buttons, text: text, stop: { finish(nil, nil) }) {
             VStack(spacing: 0) {
                 ForEach(all, id: \.0) { key, title in
                     HStack {
@@ -269,5 +269,12 @@ struct ButtonTest: View {
         .onDisappear { BackgroundAudioManager.shared.takeSessionBack() }
         .onChange(of: scenePhase) { if scenePhase == .background { pressed.insert("side") } }
         .onChange(of: pressed) { if pressed.count == all.count { finish(true, nil) } }
+    }
+
+    /// At either end of the scale one of the two can't change anything.
+    private var text: String {
+        if volume >= 1, !pressed.contains("up") { return "Press each of these once. The volume is all the way up, so start with volume down." }
+        if volume <= 0, !pressed.contains("down") { return "Press each of these once. The volume is all the way down, so start with volume up." }
+        return "Press each of these once."
     }
 }

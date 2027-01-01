@@ -265,3 +265,17 @@ final class IslandPartTests: XCTestCase {
         XCTAssertTrue(Activity<PairingActivityAttributes>.activities.allSatisfy { $0.activityState != .active })
     }
 }
+
+final class TemporaryFileTests: XCTestCase {
+    func testLeftoverFilesAreRemovedAtLaunch() async throws {
+        let files = FileManager.default, place = URL.temporaryDirectory
+        let old = place.appending(path: UUID().uuidString, directoryHint: .isDirectory), other = place.appending(path: "Not ours \(UUID().uuidString)")
+        try files.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("video".utf8).write(to: old.appending(path: "holiday.mov"))
+        try Data("system".utf8).write(to: other)
+        defer { try? files.removeItem(at: other) }
+        await TemporaryFiles.removeLeftovers().value
+        XCTAssertFalse(files.fileExists(atPath: old.path))
+        XCTAssertTrue(files.fileExists(atPath: other.path), "It may belong to iOS")
+    }
+}

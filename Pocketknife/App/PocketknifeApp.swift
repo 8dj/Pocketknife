@@ -8,6 +8,7 @@ struct PocketknifeApp: App {
         Preferences.registerDefaults()
         // Only there when the app was closed while something from the vault was open.
         VaultStore.removeOpenCopies()
+        TemporaryFiles.removeLeftovers()
     }
 
     var body: some Scene {
