@@ -126,7 +126,7 @@ struct ToolGrid: View {
                         .accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: columns, spacing: 10) {
                         ForEach(group.tools) { tool in
-                            NavigationLink { tool.page } label: { ToolTile(tool: tool) }
+                            NavigationLink(value: tool) { ToolTile(tool: tool) }
                                 .buttonStyle(.plain)
                         }
                     }

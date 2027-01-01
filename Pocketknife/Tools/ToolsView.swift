@@ -26,6 +26,8 @@ struct ToolsView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        // Each page is only made when somebody opens it.
+        .navigationDestination(for: Tool.self) { $0.page }
     }
 }
 

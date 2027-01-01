@@ -97,6 +97,8 @@ struct PillButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(isProminent ? .white : Theme.text)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 18)
             .frame(minHeight: 40)
             .background(isProminent ? Theme.fill : Theme.chip, in: Capsule())
