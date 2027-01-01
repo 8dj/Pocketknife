@@ -20,20 +20,38 @@ enum PDFCleaner {
             HiddenDetail(.text, "Subject", optional: text(.subjectAttribute)),
             HiddenDetail(.text, "Keywords", optional: text(.keywordsAttribute))
         ].compactMap { $0 }
-        if data.range(of: Data("<x:xmpmeta".utf8)) != nil { found.append(HiddenDetail(.identifier, "Editing history", "Yes")) }
+        if hasHistory(data) { found.append(HiddenDetail(.identifier, "Editing history", "Yes")) }
         return found.sorted { $0.kind < $1.kind }
+    }
+
+    /// A second set of notes that programs like Acrobat and Word add. It is often packed, so looking for text isn't enough.
+    private static func hasHistory(_ data: Data) -> Bool {
+        guard let provider = CGDataProvider(data: data as CFData), let catalog = CGPDFDocument(provider)?.catalog else { return false }
+        var notes: CGPDFStreamRef?
+        return CGPDFDictionaryGetStream(catalog, "Metadata", &notes) && notes != nil
     }
 
     static func clean(_ data: Data) throws -> Data {
         guard let document = PDFDocument(data: data), !document.isLocked else { throw CleaningError.unreadable }
-        let secrets = Set(try details(of: data))
+        let start = Date()
         document.documentAttributes = [:]
         for attempt in [document.dataRepresentation(), redraw(document)] {
-            // The copy gets a date and a maker of its own. What counts is that nothing of the original is left.
-            if let attempt, let left = try? details(of: attempt), secrets.isDisjoint(with: left),
-               !left.contains(where: { $0.title == "Editing history" }) { return attempt }
+            if let attempt, isClean(attempt, since: start) { return attempt }
         }
         throw CleaningError.incomplete
+    }
+
+    /// iOS writes the date of today and its own name into every PDF it makes. Nothing else may be in there.
+    private static func isClean(_ data: Data, since start: Date) -> Bool {
+        guard let document = PDFDocument(data: data), !hasHistory(data) else { return false }
+        return (document.documentAttributes ?? [:]).allSatisfy { key, value in
+            switch key as? PDFDocumentAttribute ?? PDFDocumentAttribute(rawValue: key as? String ?? "") {
+            // Dates in PDFs have no fractions of a second.
+            case .creationDateAttribute, .modificationDateAttribute: return (value as? Date).map { $0 > start.addingTimeInterval(-2) } ?? false
+            case .producerAttribute: return (value as? String)?.contains("Quartz PDFContext") == true
+            default: return (value as? String)?.isEmpty == true || (value as? [String])?.isEmpty == true
+            }
+        }
     }
 
     /// Draws every page into a new file. Text stays text, but links and forms don't work anymore.

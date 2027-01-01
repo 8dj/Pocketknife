@@ -62,6 +62,7 @@ final class SaverTests: XCTestCase {
 
         func failure(_ answer: [String: Any]) -> SaverError? { do { _ = try YouTubeMedia.read(Loose(answer)); return nil } catch { return error as? SaverError } }
         XCTAssertEqual(failure(["playabilityStatus": ["status": "LOGIN_REQUIRED", "reason": "Sign in"]]), .needsLogin("YouTube"))
+        XCTAssertEqual(failure(["playabilityStatus": ["status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you’re not a bot"]]), .refused("YouTube", "Sign in to confirm you’re not a bot"))
         XCTAssertEqual(failure(["playabilityStatus": ["status": "ERROR", "reason": "Video unavailable"]]), .refused("YouTube", "Video unavailable"))
         XCTAssertEqual(failure(["playabilityStatus": ["status": "OK"], "videoDetails": ["isLive": true]]), .live)
         XCTAssertEqual(failure([:]), .nothingFound)

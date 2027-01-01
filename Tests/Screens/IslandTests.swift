@@ -33,9 +33,9 @@ final class IslandTests: XCTestCase {
         app.launchArguments = ["-setupFinished", "YES", "-locationMapShown", "NO"]
         app.launch()
         answer("Allow While Using App", timeout: 8)
+        XCTAssertTrue(app.staticTexts["Tools"].waitForExistence(timeout: 15))
         let tile = app.buttons["Dynamic Island"]
-        XCTAssertTrue(tile.waitForExistence(timeout: 15))
-        for _ in 0..<6 where !tile.isHittable { app.swipeUp() }
+        for _ in 0..<8 where !(tile.exists && tile.isHittable) { app.swipeUp() }
         tile.tap()
         app.buttons["Edit Delivery"].tap()
         let name = app.textFields["Restaurant or app"]

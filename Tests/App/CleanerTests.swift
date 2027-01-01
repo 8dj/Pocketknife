@@ -102,6 +102,7 @@ final class CleanerTests: XCTestCase {
         XCTAssertTrue(before.contains { $0.title == "Editing history" })
 
         let clean = try PDFCleaner.clean(original)
+        XCTAssertFalse(try PDFCleaner.details(of: clean).contains { $0.title == "Editing history" })
         print("CLEANER pdf after: \(try PDFCleaner.details(of: clean).map { "\($0.title)=\($0.value)" })")
         for secret in ["Nadia", "Contract", "Some Editor", "xmpmeta"] { XCTAssertNil(clean.range(of: Data(secret.utf8)), "Still says \(secret)") }
         let document = try XCTUnwrap(PDFDocument(data: clean))

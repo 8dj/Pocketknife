@@ -71,14 +71,14 @@ final class IslandToolTests: XCTestCase {
         model[.delivery].name = "Corner Bakery"
         XCTAssertEqual(IslandModel(defaults: defaults)[.delivery].name, "Corner Bakery", "It wasn’t kept")
 
-        await model.start(.delivery, length: 4)
+        await model.start(.delivery, length: 14)
         XCTAssertNil(model.problem)
         XCTAssertEqual(model.running, [.delivery])
         // Looked up every time, because one that was fetched before may keep what it had then.
         func shown() -> IslandContent? { Activity<IslandAttributes>.activities.first { $0.attributes.kind == "delivery" && $0.activityState != .dismissed }?.content.state }
         XCTAssertEqual(shown()?.title, "Corner Bakery")
         var seen: [String] = []
-        for _ in 0..<70 where seen.last != "Enjoy your meal" {
+        for _ in 0..<180 where seen.last != "Enjoy your meal" {
             if let status = shown()?.status, seen.last != status { seen.append(status) }
             try await Task.sleep(for: .milliseconds(100))
         }

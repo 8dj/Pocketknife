@@ -114,7 +114,8 @@ final class ToolScreenTests: XCTestCase {
         XCTAssertTrue(allow.waitForExistence(timeout: 30), "Safari doesn’t see a profile: \(safari.debugDescription)")
         allow.tap()
         let done = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Profile Downloaded'")).firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 20), "\(safari.debugDescription)")
+        if !done.waitForExistence(timeout: 20) { print("SCREEN AT FAILURE in Safari\n\(safari.debugDescription)\nEND OF SCREEN") }
+        XCTAssertTrue(done.exists, "Safari doesn’t say that it has the profile")
     }
 
     func testCleaners() {
@@ -122,13 +123,8 @@ final class ToolScreenTests: XCTestCase {
         open("Photo cleaner") {
             app.buttons["Choose photos"].tap()
             // The simulator comes with a few sample photos.
-            let photo = app.scrollViews.otherElements.images.firstMatch
-            if photo.waitForExistence(timeout: 20) {
-                photo.tap()
-                let add = app.buttons["Add"]
-                if add.waitForExistence(timeout: 5) { add.tap() }
-                XCTAssertTrue(wait(for: "Hidden in this photo") || has("Nothing is hidden"), "The photo didn’t open")
-            }
+            pickAPhoto()
+            XCTAssertTrue(wait(for: "Hidden in this photo") || has("Nothing is hidden"), "The photo didn’t open")
         }
     }
 
@@ -171,9 +167,7 @@ final class ToolScreenTests: XCTestCase {
         openTile("Cards")
         XCTAssertTrue(wait(for: "Drop your picture"))
         app.buttons["Drop your picture"].tap()
-        let photo = app.scrollViews.otherElements.images.firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 20), "No photos to pick")
-        photo.tap()
+        pickAPhoto()
         XCTAssertTrue(app.buttons["Card"].waitForExistence(timeout: 15))
         keep("Cards")
         // The way a shortcut opens it, from anywhere.
@@ -288,10 +282,7 @@ final class ToolScreenTests: XCTestCase {
     private func addAPhotoToTheVault() {
         app.buttons["Add photos or files"].tap()
         app.buttons["Photos and videos"].tap()
-        let photo = app.scrollViews.otherElements.images.firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 20), "No photos to pick")
-        photo.tap()
-        if app.buttons["Add"].waitForExistence(timeout: 5) { app.buttons["Add"].tap() }
+        pickAPhoto()
         XCTAssertTrue(wait(for: "Delete the original from Photos?"), "Nobody asked about the original")
         app.buttons["Keep them"].tap()
         XCTAssertTrue(wait(for: "1 item"))
@@ -309,10 +300,9 @@ final class ToolScreenTests: XCTestCase {
     func testPhoneCheckup() {
         start()
         openTile("Checkup")
-        app.buttons["Start over"].tapIfThere()
-        app.buttons["Start over"].tapIfThere()
         app.buttons["Start"].tap()
-        app.buttons["Start"].tap()
+        XCTAssertTrue(wait(for: "Five plain colors"))
+        tapOnTop("Start")
         for color in ["White", "Red", "Green", "Blue", "Black"] {
             let fill = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", color)).firstMatch
             XCTAssertTrue(fill.waitForExistence(timeout: 5), "No \(color)")
@@ -389,10 +379,32 @@ final class ToolScreenTests: XCTestCase {
     }
 
     private func openTile(_ tile: String) {
+        XCTAssertTrue(app.staticTexts["Tools"].waitForExistence(timeout: 20))
         let button = app.buttons[tile]
-        XCTAssertTrue(button.waitForExistence(timeout: 20), "No tile for \(tile)")
-        for _ in 0..<5 where !button.isHittable { app.swipeUp() }
+        _ = button.waitForExistence(timeout: 3)
+        // Tiles further down only exist once they are on screen.
+        for _ in 0..<8 where !(button.exists && button.isHittable) { app.swipeUp() }
+        XCTAssertTrue(button.exists, "No tile for \(tile)")
         button.tap()
+    }
+
+    /// In iOS's own photo picker, where the first picture is the icon of a hint.
+    private func pickAPhoto() {
+        let photo = app.images["PXGGridLayout-Info"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 25), "No photos to pick")
+        photo.tap()
+        for name in ["Done", "Add"] where app.buttons[name].waitForExistence(timeout: 3) && app.buttons[name].isEnabled {
+            app.buttons[name].tap()
+            return
+        }
+    }
+
+    /// For a button whose name is also on the page behind this one.
+    private func tapOnTop(_ name: String) {
+        XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 5), "No \(name)")
+        let button = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertNotNil(button, "\(name) can’t be tapped")
+        button?.tap()
     }
 
     private func answerLocation() {

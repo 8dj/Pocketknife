@@ -53,7 +53,7 @@ enum MediaFinder {
         let kind = answer.mimeType.flatMap { UTType(mimeType: $0) }
         if let kind, let choice = direct(kind, answer) {
             bytes.task.cancel()
-            return FoundMedia(site: .web, title: answer.suggestedFilename ?? link.url.lastPathComponent, author: link.url.host(), pieces: [[choice]], page: nil)
+            return FoundMedia(site: .web, title: ((answer.suggestedFilename ?? link.url.lastPathComponent) as NSString).deletingPathExtension, author: link.url.host(), pieces: [[choice]], page: nil)
         }
         var html = Data()
         for try await byte in bytes {

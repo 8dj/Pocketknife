@@ -128,7 +128,8 @@ enum YouTubeMedia {
         if details["isLive"].isTrue { throw SaverError.live }
         if let status = state["status"].text, status != "OK" {
             let reason = state["reason"].text ?? state["messages"][0].text ?? "This video isn’t available."
-            throw status == "LOGIN_REQUIRED" ? SaverError.needsLogin("YouTube") : SaverError.refused("YouTube", reason)
+            // It asks some networks for a login to keep programs out. Its own words say that better.
+            throw status == "LOGIN_REQUIRED" && !reason.contains("bot") ? SaverError.needsLogin("YouTube") : SaverError.refused("YouTube", reason)
         }
         let formats = answer["streamingData"]["adaptiveFormats"].list + answer["streamingData"]["formats"].list
         func source(_ format: Loose) -> MediaSource? { format["url"].url.map { MediaSource(url: $0, size: format["contentLength"].number.map { Int64($0) }) } }

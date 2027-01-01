@@ -90,10 +90,11 @@ final class MapAnimationTests: XCTestCase {
         )
         context?.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
         func pixel(_ row: Int) -> [Int] { (0..<3).map { Int(pixels[(row * width + width / 2) * 4 + $0]) } }
-        let background = pixel(height - 4)
-        return (0..<height - 4).reversed().first { row in
-            zip(pixel(row), background).contains { abs($0 - $1) > 6 }
-        } ?? 0
+        let background = pixel(8)
+        func isPage(_ row: Int) -> Bool { zip(pixel(row), background).allSatisfy { abs($0 - $1) <= 6 } }
+        guard let top = (8..<height).first(where: { !isPage($0) }) else { return 0 }
+        // The card ends where the page behind it shows for a while.
+        return (top..<height - 8).first { row in (row..<row + 8).allSatisfy(isPage) } ?? height
     }
 
     /// SwiftUI only describes its buttons while VoiceOver or a test is asking. There is no public way

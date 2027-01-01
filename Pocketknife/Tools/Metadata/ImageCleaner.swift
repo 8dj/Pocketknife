@@ -54,11 +54,10 @@ enum ImageCleaner {
     private static func copy(_ source: CGImageSource, _ type: CFString, _ up: UInt32) -> Data? {
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, type, CGImageSourceGetCount(source), nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageDestinationMetadata: CGImageMetadataCreateMutable(),
-            kCGImageDestinationMergeMetadata: false,
-            kCGImageDestinationOrientation: up
-        ]
+        // Which way is up has to be one of the notes. As an option of its own, iOS refuses it together with them.
+        let notes = CGImageMetadataCreateMutable()
+        CGImageMetadataSetValueMatchingImageProperty(notes, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, NSNumber(value: up))
+        let options: [CFString: Any] = [kCGImageDestinationMetadata: notes, kCGImageDestinationMergeMetadata: false]
         guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil) else { return nil }
         return output as Data
     }
