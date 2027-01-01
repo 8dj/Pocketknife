@@ -46,7 +46,7 @@ final class CaptureModel: ObservableObject {
 
     func name(of process: String) -> String {
         // Process names are cut off after 16 letters.
-        names[process] ?? names.first { process.count >= 16 && $0.key.hasPrefix(process) }?.value ?? process
+        names[process] ?? names.first { process.count >= 16 && $0.key.hasPrefix(process) }?.value ?? ProcessName.friendly(process)
     }
 }
 
