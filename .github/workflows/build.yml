@@ -183,12 +183,11 @@ jobs:
           name: Screenshots
           path: screenshots
 
-  # The newest iOS. Its simulator is too much for this Mac to click through the app in, so this builds
-  # everything with the newest SDK and asks iOS the few questions that the Dynamic Island depends on.
+  # The newest iOS pairs by itself, so that is where the Dynamic Island matters most.
   ios-27:
     name: Tests on iOS 27
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:
@@ -216,28 +215,17 @@ jobs:
           echo "SIM=$ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID"
-          sleep 45
-          sysctl hw.memsize hw.ncpu; uptime; top -l 1 -n 8 -o mem -stats pid,command,cpu,mem | tail -12
-      - name: With the part that draws the Dynamic Island
-        timeout-minutes: 7
-        run: |
-          set +e
-          Tests/Tools/with-limit.sh 330 app.log xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:AppTests/IslandPartTests -only-testing:AppTests/IslandToolTests
-          result=$?
-          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" app.log || tail -40 app.log
-          exit $result
-      - name: Without it
+          xcrun simctl location "$ID" set 35.6595,139.7005
+      # On this Mac xcodebuild often doesn't quit after the last test. What counts is that every test passed.
+      - name: Without the part that draws the Dynamic Island
+        timeout-minutes: 9
+        run: Tests/Tools/island-27.sh without
+      - name: With it
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 7
-        run: |
-          set +e
-          rm -r DerivedData/Build/Products/Debug-iphonesimulator/Pocketknife.app/PlugIns/PocketknifeActivity.appex || exit 1
-          xcrun simctl uninstall "$SIM" com.8dj.pocketknife
-          Tests/Tools/with-limit.sh 330 without.log xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:AppTests/IslandPartTests
-          result=$?
-          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" without.log || tail -40 without.log
-          exit $result
+        timeout-minutes: 9
+        run: Tests/Tools/island-27.sh with
+      # Without this the Mac stays too busy to even send its log.
+      - name: Stop the simulator
+        if: always()
+        timeout-minutes: 3
+        run: pkill -9 xcodebuild; xcrun simctl shutdown all; pkill -9 -f CoreSimulator; true
