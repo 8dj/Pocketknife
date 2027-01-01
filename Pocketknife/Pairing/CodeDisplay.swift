@@ -1,26 +1,25 @@
 import ActivityKit
 import UserNotifications
 
-/// Puts the pairing code where it can be seen from inside Settings: the Dynamic Island or
-/// a Live Activity when there is one, and an ordinary notification otherwise.
+/// Puts the pairing code where it can be seen from inside Settings: the Dynamic Island or the
+/// Lock Screen when the app has the part that draws them, and an ordinary notification otherwise.
 @MainActor
 final class CodeDisplay {
     private var activity: Activity<PairingActivityAttributes>?
     private let notificationID = "pairing-code"
 
-    /// iOS only lets an activity start while the app is open, so this runs before Settings opens.
-    func prepare() async {
-        await clearLeftovers()
-        if ActivityAuthorizationInfo().areActivitiesEnabled {
-            // Fails when the Live Activity part was removed while signing. Notifications cover that.
+    /// Returns false when the code can only be seen in the app. iOS only lets an activity start
+    /// while the app is open, so this runs before Settings opens.
+    func prepare() async -> Bool {
+        await LiveActivities.endLeftovers()
+        if LiveActivities.canShow {
             activity = try? Activity.request(
                 attributes: PairingActivityAttributes(),
                 content: .init(state: .init(code: nil), staleDate: nil)
             )
         }
-        if activity == nil {
-            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-        }
+        if activity != nil { return true }
+        return (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
     func show(_ code: String) {
@@ -40,15 +39,10 @@ final class CodeDisplay {
 
     func finish() {
         let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [notificationID])
         center.removeDeliveredNotifications(withIdentifiers: [notificationID])
         guard let activity else { return }
         self.activity = nil
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
-    }
-
-    private func clearLeftovers() async {
-        for old in Activity<PairingActivityAttributes>.activities {
-            await old.end(nil, dismissalPolicy: .immediate)
-        }
     }
 }

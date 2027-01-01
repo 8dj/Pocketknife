@@ -24,6 +24,9 @@ enum DeviceInfo {
 
     /// iOS 27 added pairing from the Developer Mode page, with no computer.
     static var canPairItself: Bool {
+        #if targetEnvironment(simulator)
+        if UserDefaults.standard.bool(forKey: "simulatedPairing") { return true }
+        #endif
         if #available(iOS 27.0, *) { return true }
         return false
     }

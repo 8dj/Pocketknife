@@ -13,6 +13,8 @@ final class PairingSession: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
+    /// False when the code can only be seen in the app.
+    @Published private(set) var showsCodeOutside = true
 
     #if targetEnvironment(simulator)
     private typealias Host = SimulatedPairingHost
@@ -55,7 +57,7 @@ final class PairingSession: ObservableObject {
                 return
             }
             try Task.checkCancellation()
-            await display.prepare()
+            showsCodeOutside = await display.prepare()
             keepAwake.hold()
 
             let host = try Host()

@@ -67,9 +67,12 @@ struct PairView: View {
     }
 
     private var codeNote: String {
-        code == nil
-            ? "It shows up once you tap Pair in Settings. You’ll be able to see it there too."
-            : "You’ll be able to see it in Settings too."
+        switch (code == nil, session.showsCodeOutside) {
+        case (true, true): return "It shows up once you tap Pair in Settings. You’ll be able to see it there too."
+        case (true, false): return "It shows up once you tap Pair in Settings. Come back here to read it."
+        case (false, true): return "You’ll be able to see it in Settings too."
+        case (false, false): return "Remember it, then type it in Settings."
+        }
     }
 
     /// iOS has no public link to the Developer Mode page, so this gets as close as it can.

@@ -88,13 +88,13 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build-for-testing \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
       - name: Logic tests
         run: |
           set -o pipefail
           xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
       - name: App tests
         if: ${{ !cancelled() }}
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
             2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|\*\*" || (tail -40 app.log; exit 1)
       - name: VPN test
@@ -114,7 +114,7 @@ jobs:
           for i in $(seq 10); do grep -q up: vpn.log && break; sleep 1; done
           cat vpn.log; route -n get 10.7.0.1 | grep interface
           xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -only-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
             2>&1 | tee app.log | grep -E "error:|Test Case|\*\*" || (tail -40 app.log; exit 1)
       - name: Screen tests
@@ -126,18 +126,22 @@ jobs:
           for try in 1 2 3; do
             rm -rf Tests.xcresult
             if xcodebuild test-without-building \
-              -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+              -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
-              -only-testing:ScreenTests -skip-testing:ScreenTests/IslandTests -resultBundlePath Tests.xcresult 2>&1 \
-              | tee test.log | grep --line-buffered -E "error:|Test Case|failed to initialize|\*\*"; then
+              -only-testing:ScreenTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart -resultBundlePath Tests.xcresult 2>&1 \
+              | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|failed to initialize|\*\*"; then
               exit 0
             fi
             grep -q "failed to initialize for UI testing" test.log || { tail -5 test.log; exit 1; }
           done
           exit 1
+      - name: Without the part that draws the Dynamic Island
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: Tests/Tools/without-island-part.sh
       - name: Show what was on screen
         if: always()
-        run: awk '/^SCREEN (light|AT)/{p=1} p{print} /^END OF SCREEN/{p=0}' test.log
+        run: awk '/^(SCREEN (light|AT)|SPRINGBOARD)/{p=1} p{print} /^END OF S/{p=0}' test.log without.log || true
       - name: Collect screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots || true
@@ -147,13 +151,13 @@ jobs:
           name: Screenshots
           path: screenshots
 
-  island:
-    name: Dynamic Island on iOS 27
+  # The newest iOS pairs by itself, so that is where the Dynamic Island matters most.
+  ios-27:
+    name: Tests on iOS 27
     runs-on: xcode-27
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
-      TEST: xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData
     steps:
       - uses: actions/checkout@v4
       - name: Create the Xcode project
@@ -176,21 +180,19 @@ jobs:
           xcodebuild build-for-testing \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
-      - name: With the part that draws the island
-        timeout-minutes: 12
+      - name: With the part that draws the Dynamic Island
+        timeout-minutes: 10
         run: |
           set -o pipefail
-          $TEST -destination "id=$SIM" -only-testing:ScreenTests/IslandTests/testTheIslandShowsTheCode 2>&1 \
-            | tee with.log | grep --line-buffered -E "error:|Test Case|ISLAND|\*\*"
-      - name: Without it, as some signing apps leave the app
+          xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 \
+            -only-testing:AppTests/IslandPartTests -only-testing:ScreenTests/IslandTests/testTheIslandShowsTheCode 2>&1 \
+            | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|\*\*"
+      - name: Without it
         if: ${{ !cancelled() }}
         timeout-minutes: 12
-        run: |
-          set -o pipefail
-          rm -r DerivedData/Build/Products/Debug-iphonesimulator/Pocketknife.app/PlugIns/PocketknifeActivity.appex
-          xcrun simctl uninstall "$SIM" com.8dj.pocketknife
-          $TEST -destination "id=$SIM" -only-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart 2>&1 \
-            | tee without.log | grep --line-buffered -E "error:|Test Case|ISLAND|\*\*"
+        run: Tests/Tools/without-island-part.sh
       - name: Show what was on screen
         if: always()
-        run: awk '/^SPRINGBOARD/{p=1} p{print} /^END OF SPRINGBOARD/{p=0}' with.log without.log
+        run: awk '/^SPRINGBOARD/{p=1} p{print} /^END OF S/{p=0}' test.log without.log || true

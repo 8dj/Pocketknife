@@ -1,3 +1,4 @@
+import ActivityKit
 import MapKit
 import SwiftUI
 import XCTest
@@ -155,5 +156,37 @@ final class VPNTests: XCTestCase {
     /// Runs on its own, after Tests/Tools/fake-vpn.py has set up the same kind of tunnel.
     func testNoticesThatTheVPNIsOn() {
         XCTAssertTrue(DeviceInfo.isVPNOn)
+    }
+}
+
+/// The build runs these twice: with the part that draws the Dynamic Island, and after removing it like some
+/// signing apps do. ISLAND_PART says which.
+@MainActor
+final class IslandPartTests: XCTestCase {
+    func testKnowsWhetherThePartIsThere() {
+        let isThere = Bundle.main.bundleURL.appending(path: "PlugIns/PocketknifeActivity.appex")
+        XCTAssertEqual(LiveActivities.isPartInstalled, FileManager.default.fileExists(atPath: isThere.path))
+        XCTAssertFalse(LiveActivities.hasWidgetPart(in: nil))
+        XCTAssertFalse(LiveActivities.hasWidgetPart(in: URL.temporaryDirectory), "A folder without parts")
+    }
+
+    /// The reason for checking at all: iOS doesn't refuse, and then has nothing to show.
+    func testIOSStartsActivitiesWithoutTheirPart() async throws {
+        try XCTSkipIf(LiveActivities.isPartInstalled, "Only says something without the part")
+        XCTAssertTrue(ActivityAuthorizationInfo().areActivitiesEnabled)
+        let activity = try Activity.request(
+            attributes: PairingActivityAttributes(), content: .init(state: .init(code: "482915"), staleDate: nil)
+        )
+        print("ISLAND iOS started an activity without its part, state: \(activity.activityState)")
+        XCTAssertEqual(activity.activityState, .active)
+        await activity.end(nil, dismissalPolicy: .immediate)
+    }
+
+    func testLeftoversAreTakenDown() async throws {
+        _ = try Activity.request(attributes: PairingActivityAttributes(), content: .init(state: .init(code: "111111"), staleDate: nil))
+        XCTAssertFalse(Activity<PairingActivityAttributes>.activities.isEmpty)
+        await LiveActivities.endLeftovers()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(Activity<PairingActivityAttributes>.activities.allSatisfy { $0.activityState != .active })
     }
 }
