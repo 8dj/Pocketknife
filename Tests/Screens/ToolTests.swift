@@ -202,8 +202,9 @@ final class ToolScreenTests: XCTestCase {
             name.typeText(" and more")
             app.alerts.buttons["Save"].tap()
             XCTAssertTrue(wait(for: "and more"))
-            app.buttons["Restore"].firstMatch.tap()
-            app.buttons.matching(identifier: "Restore").allElementsBoundByIndex.last?.tap()
+            tapOnTop("Restore")
+            XCTAssertTrue(wait(for: "Put everything back like"))
+            tapOnTop("Restore", besides: 1)
             XCTAssertTrue(wait(for: "Everything is back like"))
             XCTAssertTrue(has("Before “"), "The layout from before wasn’t saved")
         }
@@ -392,17 +393,23 @@ final class ToolScreenTests: XCTestCase {
     private func pickAPhoto() {
         let photo = app.images["PXGGridLayout-Info"].firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 25), "No photos to pick")
-        photo.tap()
+        // The pictures belong to another app, so what iOS says about whether they can be tapped isn't true.
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         for name in ["Done", "Add"] where app.buttons[name].waitForExistence(timeout: 3) && app.buttons[name].isEnabled {
             app.buttons[name].tap()
             return
         }
     }
 
-    /// For a button whose name is also on the page behind this one.
-    private func tapOnTop(_ name: String) {
-        XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 5), "No \(name)")
-        let button = app.buttons.matching(identifier: name).allElementsBoundByIndex.last { $0.isHittable }
+    /// For a button whose name is also on the page behind this one. `besides` is how many of those there are.
+    private func tapOnTop(_ name: String, besides others: Int = 0) {
+        var button: XCUIElement?
+        // Keyboards and dialogs need a moment to get out of the way.
+        for _ in 0..<20 where button == nil {
+            let all = app.buttons.matching(identifier: name).allElementsBoundByIndex
+            if all.count > others { button = all.last { $0.isHittable } }
+            if button == nil { usleep(400_000) }
+        }
         XCTAssertNotNil(button, "\(name) can’t be tapped")
         button?.tap()
     }

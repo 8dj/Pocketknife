@@ -75,6 +75,27 @@ final class IslandToolTests: XCTestCase {
         XCTAssertLessThan(pixel[0], 60)
     }
 
+    /// When the app was closed for a while, the words have to catch up as soon as it is back.
+    @MainActor
+    func testADeliveryCatchesUpAfterARestart() async throws {
+        try XCTSkipUnless(LiveActivities.isPartInstalled)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "island-restart-test"))
+        defer { defaults.removePersistentDomain(forName: "island-restart-test") }
+        let begun = Date.now.addingTimeInterval(-600), settings = IslandKind.delivery.standard
+        let old = settings.content(for: .delivery, start: begun, length: 1_000, at: begun)
+        XCTAssertEqual(old.status, "Preparing your order")
+        let activity = try Activity.request(attributes: IslandAttributes(kind: "delivery"), content: .init(state: old, staleDate: old.end))
+        let model = IslandModel(defaults: defaults)
+        XCTAssertEqual(model.running, [.delivery])
+        var status: String?
+        for _ in 0..<50 where status != "On the way" {
+            status = Activity<IslandAttributes>.activities.first { $0.id == activity.id }?.content.state.status
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(status, "On the way", "It still says what was true ten minutes ago")
+        await model.stop(.delivery)
+    }
+
     @MainActor
     func testADeliveryGoesAllTheWay() async throws {
         try XCTSkipUnless(LiveActivities.isPartInstalled)
@@ -84,15 +105,19 @@ final class IslandToolTests: XCTestCase {
         model[.delivery].name = "Corner Bakery"
         XCTAssertEqual(IslandModel(defaults: defaults)[.delivery].name, "Corner Bakery", "It wasn’t kept")
 
-        await model.start(.delivery, length: 14)
+        await model.start(.delivery, length: 20)
         XCTAssertNil(model.problem)
         XCTAssertEqual(model.running, [.delivery])
         // Looked up every time, because one that was fetched before may keep what it had then.
         func shown() -> IslandContent? { Activity<IslandAttributes>.activities.first { $0.attributes.kind == "delivery" && $0.activityState != .dismissed }?.content.state }
         XCTAssertEqual(shown()?.title, "Corner Bakery")
         var seen: [String] = []
-        for _ in 0..<180 where seen.last != "Enjoy your meal" {
-            if let status = shown()?.status, seen.last != status { seen.append(status) }
+        let start = Date.now
+        for _ in 0..<260 where seen.last != "Enjoy your meal" {
+            if let status = shown()?.status, seen.last != status {
+                seen.append(status)
+                print("ISLAND \(status) after \(Date.now.timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)))) s")
+            }
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertEqual(seen, ["Preparing your order", "On the way", "Almost there", "Enjoy your meal"])

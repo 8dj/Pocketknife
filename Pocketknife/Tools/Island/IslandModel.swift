@@ -111,9 +111,11 @@ final class IslandModel: ObservableObject {
         }
         for stop in content.stops + [1] {
             let moment = content.start.addingTimeInterval(stop * length)
-            guard moment > .now else { continue }
             guard await Self.wait(until: moment) else { return }
-            content = steps.content(for: kind, start: content.start, length: length, at: moment)
+            // Some of these are over already when the app was closed in the meantime. Then only the one for now counts.
+            let status = steps.content(for: kind, start: content.start, length: length, at: max(moment, .now)).status
+            guard status != content.status else { continue }
+            content.status = status
             await activity.update(.init(state: content, staleDate: content.end))
         }
         // The last words stay a little, then it clears the island by itself.
