@@ -54,8 +54,8 @@ struct CaptureLedger {
         return true
     }
 
-    /// Everything between Pocketknife and LocalDevVPN is in this range.
-    private static func isOwn(_ packet: Packet) -> Bool { packet.source.address.hasPrefix("10.7.") || packet.target.address.hasPrefix("10.7.") }
+    /// Everything between Pocketknife and LocalDevVPN has this address on one side.
+    private static func isOwn(_ packet: Packet) -> Bool { packet.source.address == Tunnel.address || packet.target.address == Tunnel.address }
 
     /// The busiest first. Several addresses behind one name are one row.
     var rows: [Row] {

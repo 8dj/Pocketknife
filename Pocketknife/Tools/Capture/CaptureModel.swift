@@ -12,7 +12,7 @@ final class CaptureModel: ObservableObject {
     /// Names like "Safari" for processes like "MobileSafari".
     @Published private(set) var names: [String: String] = [:]
     private var work: Task<Void, Never>?
-    private let keepAwake = KeepAwake(required: true)
+    private let keepAwake = KeepAwake(required: true, usesLocation: false)
 
     let file = URL.temporaryDirectory.appending(path: "Pocketknife.pcap")
 

@@ -7,22 +7,27 @@ import UIKit
 final class KeepAwake {
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var isHeld = false
-    /// Pairing and a fake location can overlap, so the services stop with the last holder.
+    /// Pairing and a fake location can overlap, so each service stops with its last holder.
     private static var holders = 0
+    private static var locationHolders = 0
     /// Pairing must survive the trip to Settings whatever the person's preference is.
     private let isRequired: Bool
+    /// The surest way to stay awake, but iOS shows its location arrow. Not worth it for a download.
+    private let usesLocation: Bool
 
-    init(required: Bool = false) {
+    init(required: Bool = false, usesLocation: Bool = true) {
         isRequired = required
+        self.usesLocation = usesLocation
     }
 
     func hold() {
         guard !isHeld, isRequired || Preferences.keepRunning else { return }
         isHeld = true
         Self.holders += 1
-        if Self.holders == 1 {
-            BackgroundAudioManager.shared.start()
-            BackgroundLocation.shared.start()
+        if Self.holders == 1 { BackgroundAudioManager.shared.start() }
+        if usesLocation {
+            Self.locationHolders += 1
+            if Self.locationHolders == 1 { BackgroundLocation.shared.start() }
         }
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Pocketknife") { [weak self] in
             // The system calls this on the main thread.
@@ -34,9 +39,10 @@ final class KeepAwake {
         guard isHeld else { return }
         isHeld = false
         Self.holders -= 1
-        if Self.holders == 0 {
-            BackgroundAudioManager.shared.stop()
-            BackgroundLocation.shared.stop()
+        if Self.holders == 0 { BackgroundAudioManager.shared.stop() }
+        if usesLocation {
+            Self.locationHolders -= 1
+            if Self.locationHolders == 0 { BackgroundLocation.shared.stop() }
         }
         endBackgroundTask()
     }

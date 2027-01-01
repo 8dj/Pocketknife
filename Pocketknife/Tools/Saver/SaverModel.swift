@@ -18,7 +18,7 @@ final class SaverModel: ObservableObject {
     @Published private(set) var phase = Phase.idle
     @Published private(set) var saved: [SavedMedia]
     private let shelf = SavedMediaShelf()
-    private let keepAwake = KeepAwake(required: true)
+    private let keepAwake = KeepAwake(required: true, usesLocation: false)
     private var work: Task<Void, Never>?
 
     private init() { saved = shelf.all() }

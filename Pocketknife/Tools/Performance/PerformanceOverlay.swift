@@ -11,7 +11,7 @@ final class PerformanceOverlay: ObservableObject {
     @Published private(set) var problem: String?
     private var work: Task<Void, Never>?
     private var frames: Int?
-    private let keepAwake = KeepAwake(required: true)
+    private let keepAwake = KeepAwake(required: true, usesLocation: false)
 
     private init() {}
 

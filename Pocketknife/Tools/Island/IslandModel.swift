@@ -57,7 +57,8 @@ final class IslandModel: ObservableObject {
         let activity = activities[kind]
         forget(kind)
         if kind == .timer { TimerBell.cancel() }
-        await activity?.end(nil, dismissalPolicy: .immediate)
+        // The clock that calls this at the end was just cancelled, and ending it must still go through.
+        await Task { await activity?.end(nil, dismissalPolicy: .immediate) }.value
     }
 
     private func follow(_ activity: Activity<IslandAttributes>, _ kind: IslandKind) {
