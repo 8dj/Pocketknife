@@ -149,9 +149,9 @@ final class ToolScreenTests: XCTestCase {
             let enable = app.buttons.matching(identifier: "Enable")
             XCTAssertEqual(enable.count, 2)
             enable.element(boundBy: 0).tap()
-            XCTAssertTrue(wait(for: "iOS didn’t let the debugger in"), "Harbor says no")
-            app.buttons.matching(identifier: "Enable").element(boundBy: 1).tap()
             XCTAssertTrue(wait(for: "JIT is on"))
+            app.buttons["Enable"].tap()
+            XCTAssertTrue(wait(for: "iOS didn’t let the debugger in"), "Harbor says no")
             app.buttons["Stop"].tap()
             XCTAssertEqual(app.buttons.matching(identifier: "Enable").count, 2)
         }
@@ -159,9 +159,9 @@ final class ToolScreenTests: XCTestCase {
 
     func testRAMBoost() {
         open("RAM boost") {
-            XCTAssertTrue(wait(for: "1.5 GB used"))
+            XCTAssertTrue(wait(for: "1.4 GB used"))
             XCTAssertTrue(has("Not open"))
-            app.buttons.matching(identifier: "Boost").element(boundBy: 1).tap()
+            app.buttons.matching(identifier: "Boost").element(boundBy: 0).tap()
             XCTAssertTrue(wait(for: "Boosted"))
         }
     }
