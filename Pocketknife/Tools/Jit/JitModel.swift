@@ -69,8 +69,12 @@ final class JitModel: ObservableObject {
                 let process = try await run(app, script)
                 phases[app.id] = .on(process: process)
             } catch {
-                // Closing the app is the normal way to end it.
-                if case .on = phases[app.id], error as? JitError == .appClosed { phases[app.id] = nil } else { phases[app.id] = .failed(Problem(error, log: logs[app.id])) }
+                switch phases[app.id] {
+                // Closing the app is the normal way to end it, from here or by hand.
+                case nil: break
+                case .on where error as? JitError == .appClosed: phases[app.id] = nil
+                default: phases[app.id] = .failed(Problem(error, log: logs[app.id]))
+                }
             }
             tunnels[app.id] = nil
             busy -= 1
