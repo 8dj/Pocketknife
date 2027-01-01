@@ -132,6 +132,40 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testPacketCapture() {
+        open("Packet capture") {
+            app.buttons["Start"].tap()
+            XCTAssertTrue(wait(for: "ads.example.com:443"))
+            XCTAssertTrue(has("Safari"), "MobileSafari goes by Safari")
+            app.buttons["Stop"].tap()
+            XCTAssertTrue(app.buttons["Save .pcap file"].waitForExistence(timeout: 10))
+        }
+    }
+
+    func testJIT() {
+        open("JIT") {
+            XCTAssertTrue(wait(for: "Kite"))
+            XCTAssertFalse(has("Dice"), "Dice can’t be debugged")
+            let enable = app.buttons.matching(identifier: "Enable")
+            XCTAssertEqual(enable.count, 2)
+            enable.element(boundBy: 0).tap()
+            XCTAssertTrue(wait(for: "iOS didn’t let the debugger in"), "Harbor says no")
+            app.buttons.matching(identifier: "Enable").element(boundBy: 1).tap()
+            XCTAssertTrue(wait(for: "JIT is on"))
+            app.buttons["Stop"].tap()
+            XCTAssertEqual(app.buttons.matching(identifier: "Enable").count, 2)
+        }
+    }
+
+    func testRAMBoost() {
+        open("RAM boost") {
+            XCTAssertTrue(wait(for: "1.5 GB used"))
+            XCTAssertTrue(has("Not open"))
+            app.buttons.matching(identifier: "Boost").element(boundBy: 1).tap()
+            XCTAssertTrue(wait(for: "Boosted"))
+        }
+    }
+
     func testVault() {
         start()
         openTile("Vault")

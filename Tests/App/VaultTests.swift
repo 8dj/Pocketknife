@@ -78,7 +78,7 @@ final class VaultTests: XCTestCase {
 
         again.delete(second)
         XCTAssertEqual(again.items(), [first])
-        XCTAssertEqual(try contents().count, 3, "Only the key, one card and one file are left: \(try contents())")
+        XCTAssertEqual(try contents().count, 3, "Only the key, one card and one file should be left")
     }
 
     func testTheDiskSaysNothing() throws {

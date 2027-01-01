@@ -67,6 +67,17 @@ enum SimulatedPhone {
         ]
     }
 
+    static func capture(to file: URL) -> AsyncThrowingStream<CaptureState, Error> {
+        try? Data(CaptureFile.head).write(to: file)
+        return feed(every: 0.3) { turn in
+            CaptureState(packets: turn * 41, bytes: UInt64(turn) * 82_000, rows: turn == 0 ? [] : [
+                .init(process: "Kite", host: "ads.example.com", port: 443, kind: "TLS", bytes: UInt64(turn) * 52_000),
+                .init(process: "MobileSafari", host: "www.example.org", port: 443, kind: "QUIC", bytes: UInt64(turn) * 29_000),
+                .init(process: "mDNSResponder", host: "192.0.2.53", port: 53, kind: "DNS", bytes: UInt64(turn) * 1_000)
+            ])
+        }
+    }
+
     static let devices = [
         NetworkDevice(address: "192.168.1.1", name: "Router", kind: .router), NetworkDevice(address: "192.168.1.24", name: "This iPhone", kind: .thisPhone),
         NetworkDevice(address: "192.168.1.31", name: "Living room TV", kind: .tv), NetworkDevice(address: "192.168.1.40", name: "Printer", kind: .printer),

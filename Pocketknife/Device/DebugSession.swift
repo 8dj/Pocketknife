@@ -112,7 +112,7 @@ final class DebugSession: Debugger {
 extension DebugSession {
     /// Starts the app with the debugger attached, lets `work` do its part, and leaves. Returns the app's process.
     static func run(
-        _ app: String, over tunnel: Tunnel, started: (UInt64) -> Void = { _ in }, _ work: (DebugSession) throws -> Void = { try $0.attach() }
+        _ app: String, over tunnel: Tunnel, work: (DebugSession) throws -> Void = { try $0.attach() }, started: (UInt64) -> Void = { _ in }
     ) throws -> UInt64 {
         // First the debugger, so the app isn't left frozen when there is none.
         try tunnel.with(step, open: debug_proxy_connect_rsd, close: debug_proxy_free) { proxy in

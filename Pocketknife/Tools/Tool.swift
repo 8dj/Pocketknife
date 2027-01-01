@@ -3,10 +3,11 @@ import SwiftUI
 /// Everything on the Tools page besides Location, which has a card of its own.
 enum Tool: String, CaseIterable, Identifiable {
     case battery, performance, console, checkup, diagnostics
-    case wifi, blocker, traffic
+    case wifi, blocker, traffic, capture
     case vault, metadata
     case photoCleaner, icons
     case island
+    case jit, boost
 
     enum Group: String, CaseIterable, Identifiable {
         case device = "Device"
@@ -14,6 +15,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case privacy = "Privacy"
         case media = "Media"
         case customize = "Customize"
+        case power = "Power user"
 
         var id: String { rawValue }
         var tools: [Tool] { Tool.allCases.filter { $0.group == self } }
@@ -24,10 +26,11 @@ enum Tool: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .battery, .performance, .console, .checkup, .diagnostics: return .device
-        case .wifi, .blocker, .traffic: return .network
+        case .wifi, .blocker, .traffic, .capture: return .network
         case .vault, .metadata: return .privacy
         case .photoCleaner, .icons: return .media
         case .island: return .customize
+        case .jit, .boost: return .power
         }
     }
 
@@ -41,11 +44,14 @@ enum Tool: String, CaseIterable, Identifiable {
         case .wifi: return "Wi-Fi check"
         case .blocker: return "Ad blocker"
         case .traffic: return "App traffic"
+        case .capture: return "Packet capture"
         case .vault: return "Vault"
         case .metadata: return "Metadata"
         case .photoCleaner: return "Photo cleaner"
         case .icons: return "Icon saver"
         case .island: return "Dynamic Island"
+        case .jit: return "JIT"
+        case .boost: return "RAM boost"
         }
     }
 
@@ -59,11 +65,14 @@ enum Tool: String, CaseIterable, Identifiable {
         case .wifi: return "wifi"
         case .blocker: return "checkmark.shield"
         case .traffic: return "arrow.up.arrow.down"
+        case .capture: return "point.3.connected.trianglepath.dotted"
         case .vault: return "lock"
         case .metadata: return "doc.text.magnifyingglass"
         case .photoCleaner: return "mappin.slash"
         case .icons: return "square.grid.2x2"
         case .island: return "platter.filled.top.iphone"
+        case .jit: return "bolt"
+        case .boost: return "memorychip"
         }
     }
 
@@ -78,11 +87,14 @@ enum Tool: String, CaseIterable, Identifiable {
         case .wifi: WifiView()
         case .blocker: BlockerView()
         case .traffic: TrafficView()
+        case .capture: CaptureView()
         case .vault: VaultView()
         case .metadata: MetadataView()
         case .photoCleaner: PhotoCleanerView()
         case .icons: IconsView()
         case .island: IslandToolView()
+        case .jit: JitView()
+        case .boost: BoostView()
         }
     }
 }

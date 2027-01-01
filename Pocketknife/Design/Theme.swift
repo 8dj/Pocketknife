@@ -88,6 +88,23 @@ struct MainButtonStyle: ButtonStyle {
     }
 }
 
+/// The small button at the end of a row.
+struct PillButtonStyle: ButtonStyle {
+    var isProminent = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isProminent ? .white : Theme.text)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 40)
+            .background(isProminent ? Theme.fill : Theme.chip, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+    }
+}
+
 /// Small round button that sits on a panel or card.
 struct RoundButtonStyle: ButtonStyle {
     var size: CGFloat = 44
