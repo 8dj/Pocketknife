@@ -214,19 +214,30 @@ jobs:
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID"
           xcrun simctl location "$ID" set 35.6595,139.7005
+      - name: App tests
+        timeout-minutes: 10
+        run: |
+          set +e
+          Tests/Tools/with-limit.sh 480 app.log xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" -only-testing:AppTests
+          result=$?
+          grep -E "error:|Test Case|ISLAND|SAVER|\*\*|Ended after" app.log || tail -40 app.log
+          exit $result
       - name: With the part that draws the Dynamic Island
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 14
         run: |
-          set -o pipefail
-          xcodebuild test-without-building \
+          set +e
+          Tests/Tools/with-limit.sh 720 test.log xcodebuild test-without-building \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 \
-            -only-testing:AppTests/IslandPartTests -only-testing:AppTests/IslandToolTests \
-            -only-testing:ScreenTests/IslandTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart 2>&1 \
-            | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|\*\*"
+            -only-testing:ScreenTests/IslandTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart
+          result=$?
+          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" test.log || tail -40 test.log
+          exit $result
       - name: Without it
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 12
+        timeout-minutes: 10
         run: Tests/Tools/without-island-part.sh
       - name: Show what was on screen
         if: always()
