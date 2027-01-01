@@ -2,6 +2,8 @@ import CoreLocation
 import Foundation
 
 struct Place: Codable, Identifiable, Hashable {
+    static let unnamed = "Dropped pin"
+
     var id = UUID()
     var name: String
     var area: String
@@ -51,6 +53,12 @@ struct SavedRoute: Codable, Identifiable {
     var path: [CLLocationCoordinate2D] {
         points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
     }
+
+    func follows(_ path: [CLLocationCoordinate2D]) -> Bool {
+        points.count == path.count && zip(points, path).allSatisfy {
+            abs($0.latitude - $1.latitude) < 0.0000001 && abs($0.longitude - $1.longitude) < 0.0000001
+        }
+    }
 }
 
 /// Saved places and routes, kept in one file on this iPhone.
@@ -86,6 +94,19 @@ final class SavedItems: ObservableObject {
             places.insert(place, at: 0)
         }
         write()
+    }
+
+    /// Fills in the name of a pin that was saved before its name was known.
+    func rename(_ place: Place) {
+        guard let index = places.firstIndex(where: { $0.name == Place.unnamed && $0.isSameSpot(as: place) }),
+              place.name != Place.unnamed else { return }
+        places[index].name = place.name
+        places[index].area = place.area
+        write()
+    }
+
+    func route(along path: [CLLocationCoordinate2D], mode: MovementMode) -> SavedRoute? {
+        routes.first { $0.mode == mode && $0.follows(path) }
     }
 
     func add(_ route: SavedRoute) {

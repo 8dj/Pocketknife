@@ -117,7 +117,7 @@ struct SpotPanel: View {
 
 struct RoutePanel: View {
     @ObservedObject var model: LocationModel
-    @State private var didSave = false
+    @ObservedObject private var saved = SavedItems.shared
 
     var body: some View {
         Panel(spacing: 14) {
@@ -146,7 +146,6 @@ struct RoutePanel: View {
                 controls
             }
         }
-        .onChange(of: model.path.count) { didSave = false }
     }
 
     private var title: String {
@@ -164,7 +163,7 @@ struct RoutePanel: View {
 
     private var startName: String {
         guard let start = model.start else { return "its start" }
-        return start.name == "Where you are" ? "where you are" : start.name
+        return start.name == LocationModel.hereName ? "where you are" : start.name
     }
 
     private static func distance(_ meters: Double) -> String {
@@ -186,15 +185,11 @@ struct RoutePanel: View {
                 .buttonStyle(RoundButtonStyle())
                 .accessibilityLabel("Route options")
             }
-            Button {
-                model.saveRoute()
-                didSave = true
-            } label: {
-                Image(systemName: didSave ? "bookmark.fill" : "bookmark")
+            Button { model.toggleSavedRoute() } label: {
+                Image(systemName: model.isRouteSaved ? "bookmark.fill" : "bookmark")
             }
             .buttonStyle(RoundButtonStyle())
-            .disabled(didSave)
-            .accessibilityLabel(didSave ? "Route saved" : "Save this route")
+            .accessibilityLabel(model.isRouteSaved ? "Remove from saved" : "Save this route")
         }
     }
 

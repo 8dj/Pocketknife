@@ -61,6 +61,7 @@ struct CreditsView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .swipeBack()
     }
 }
 

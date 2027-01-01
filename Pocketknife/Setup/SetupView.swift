@@ -55,13 +55,6 @@ struct SetupView: View {
         .tint(Theme.accent)
         .fullScreenCover(isPresented: $isPairing) { PairView { isPairing = false } }
         .pairingFileImporter(isPresented: $isImporting, problem: $importProblem)
-        .task {
-            // Notices the VPN turning on without having to leave and come back.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                if DeviceInfo.isVPNOn != connection.isVPNOn { connection.check() }
-            }
-        }
     }
 
     private var developerModeStep: some View {
@@ -167,7 +160,7 @@ extension View {
         fileImporter(isPresented: isPresented, allowedContentTypes: PairingFile.types) { result in
             do {
                 try PairingFile.importFile(at: result.get())
-                Connection.shared.check()
+                Connection.shared.checkAgain()
                 onSuccess()
             } catch {
                 problem.wrappedValue = error.localizedDescription

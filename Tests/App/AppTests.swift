@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 import XCTest
 @testable import Pocketknife
@@ -35,6 +36,40 @@ final class MapAnimationTests: XCTestCase {
             XCTAssertNotNil(element(next, in: window))
         }
     }
+
+    /// Both maps count on this to make a route look smooth.
+    func testMarkersGlideToTheirNextSpot() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let walker = Walker()
+        window.rootViewController = UIHostingController(rootView: WalkerMap(walker: walker))
+        window.windowLevel = .alert
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(4))
+
+        let marker = try XCTUnwrap(views(in: window).first { $0 is MKAnnotationView }, "No marker")
+        func position() -> CGFloat {
+            let layer = marker.layer.presentation() ?? marker.layer
+            return layer.convert(CGPoint(x: layer.bounds.midX, y: 0), to: window.layer.presentation() ?? window.layer).x
+        }
+        let start = position()
+        withAnimation(.linear(duration: 1)) { walker.spot.longitude += 0.004 }
+        var seen: [Int] = []
+        let clock = ContinuousClock()
+        let end = clock.now + .seconds(2)
+        while clock.now < end {
+            seen.append(Int(position()))
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let final = position()
+        let between = Set(seen).filter { $0 > Int(start) + 3 && $0 < Int(final) - 3 }
+        print("ANIMATION marker: from \(start) to \(final), \(seen.count) looks, in between: \(between.sorted())")
+        XCTAssertGreaterThan(final - start, 30, "The marker didn’t move")
+        XCTAssertFalse(between.isEmpty, "The marker jumped")
+    }
+
+    private func views(in view: UIView) -> [UIView] { [view] + view.subviews.flatMap(views) }
 
     /// Looks up the middle of the screen from below for the first thing that isn't background.
     private func bottomOfCard(in window: UIWindow) -> Int {
@@ -75,6 +110,23 @@ final class MapAnimationTests: XCTestCase {
             return nil
         }
         return search(root)
+    }
+}
+
+@MainActor
+private final class Walker: ObservableObject {
+    @Published var spot = CLLocationCoordinate2D(latitude: 35.6595, longitude: 139.7005)
+}
+
+private struct WalkerMap: View {
+    @ObservedObject var walker: Walker
+
+    var body: some View {
+        Map(initialPosition: .camera(MapCamera(
+            centerCoordinate: CLLocationCoordinate2D(latitude: 35.6595, longitude: 139.7005), distance: 3_000
+        ))) {
+            Annotation("", coordinate: walker.spot) { LocationDot(color: .blue) }
+        }
     }
 }
 

@@ -89,6 +89,26 @@ final class RouteImporterTests: XCTestCase {
         XCTAssertEqual(points.map(\.latitude), [35.1, 35.2])
     }
 
+    func testPlacesNextToTheRouteAreLeftOut() throws {
+        let gpx = try parse("""
+        <gpx><wpt lat="10" lon="10"/><trk><trkseg><trkpt lat="35.1" lon="139.1"/><trkpt lat="35.2" lon="139.2"/></trkseg></trk></gpx>
+        """, as: "gpx")
+        XCTAssertEqual(gpx.map(\.latitude), [35.1, 35.2])
+        let kml = try parse("""
+        <kml><Point><coordinates>10,10</coordinates></Point><LineString><coordinates>139.1,35.1 139.2,35.2</coordinates></LineString></kml>
+        """, as: "kml")
+        XCTAssertEqual(kml.map(\.latitude), [35.1, 35.2])
+        let json = try parse("""
+        {"type":"FeatureCollection","features":[{"geometry":{"type":"Point","coordinates":[10,10]}},{"geometry":{"type":"LineString","coordinates":[[139.1,35.1],[139.2,35.2]]}}]}
+        """, as: "geojson")
+        XCTAssertEqual(json.map(\.latitude), [35.1, 35.2])
+    }
+
+    func testPlacesAloneStillMakeARoute() throws {
+        let points = try parse("<gpx><wpt lat=\"35.1\" lon=\"139.1\"/><wpt lat=\"35.2\" lon=\"139.2\"/></gpx>", as: "gpx")
+        XCTAssertEqual(points.map(\.latitude), [35.1, 35.2])
+    }
+
     func testFileWithoutCoordinatesFails() {
         XCTAssertThrowsError(try parse("nothing here", as: "txt"))
         XCTAssertThrowsError(try parse("", as: "gpx"))
@@ -107,6 +127,38 @@ final class SmallThingsTests: XCTestCase {
     func testCodeIsSplitInTwo() {
         XCTAssertEqual(PairingCode.spaced("482915"), "482 915")
         XCTAssertEqual(PairingCode.spaced("12"), "12")
+    }
+
+    /// Used to take half a million steps and freeze the screen.
+    func testLineBetweenContinentsStaysSmall() {
+        let far = [CLLocationCoordinate2D(latitude: 35.68, longitude: 139.77), CLLocationCoordinate2D(latitude: 48.86, longitude: 2.35)]
+        let player = RoutePlayer(route: far, pace: MovementMode.drive.pace)
+        XCTAssertLessThan(player.points.count, 25_000)
+        XCTAssertGreaterThan(player.length, 9_000_000)
+    }
+
+    @MainActor
+    func testPinSavedBeforeItsNameIsKnownGetsItLater() {
+        let spot = CLLocationCoordinate2D(latitude: 12.345678, longitude: 98.765432)
+        let saved = SavedItems.shared
+        saved.toggle(Place(name: Place.unnamed, area: "", coordinate: spot))
+        saved.rename(Place(name: "Old Market", area: "Town", coordinate: spot))
+        XCTAssertEqual(saved.places.first?.name, "Old Market")
+        XCTAssertEqual(saved.places.first?.area, "Town")
+        // A name that is already there stays.
+        saved.rename(Place(name: "Something else", area: "", coordinate: spot))
+        XCTAssertEqual(saved.places.first?.name, "Old Market")
+        saved.toggle(Place(name: "", area: "", coordinate: spot))
+        XCTAssertFalse(saved.contains(Place(name: "", area: "", coordinate: spot)))
+    }
+
+    func testSameRouteIsRecognised() throws {
+        let path = [CLLocationCoordinate2D(latitude: 1.123456789, longitude: 2), CLLocationCoordinate2D(latitude: 1.1, longitude: 2)]
+        let route = SavedRoute(name: "To work", mode: .bus, path: path, expectedTime: nil)
+        let copy = try JSONDecoder().decode(SavedRoute.self, from: JSONEncoder().encode(route))
+        XCTAssertTrue(copy.follows(path))
+        XCTAssertFalse(copy.follows(path.reversed()))
+        XCTAssertFalse(copy.follows([path[0]]))
     }
 
     func testSavedRouteSurvivesStorage() throws {

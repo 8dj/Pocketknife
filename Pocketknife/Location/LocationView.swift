@@ -11,8 +11,11 @@ struct LocationView: View {
 
     var body: some View {
         ZStack {
-            LocationMap(model: model)
-                .ignoresSafeArea()
+            LocationMap(model: model) { coordinate in
+                // The first tap puts the keyboard away, like in every maps app.
+                if isSearching { isSearching = false } else { model.tapped(coordinate) }
+            }
+            .ignoresSafeArea()
 
             VStack(spacing: 12) {
                 HStack(spacing: 10) {
@@ -25,19 +28,27 @@ struct LocationView: View {
                     TabSwitch(tab: $model.tab)
                 }
                 Spacer(minLength: 0)
-                if !isSearching { panel }
+                if !isSearching { panel.animation(.snappy, value: panelContents) }
             }
+            .animation(.snappy, value: isSearching)
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 14)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .swipeBack()
         .onAppear { RealLocation.shared.start() }
         .alert("Location", isPresented: hasProblem) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.problem ?? "")
         }
+    }
+
+    /// Everything that makes a panel grow or shrink.
+    private var panelContents: [Bool] {
+        [model.selection == nil, model.isSelectionActive, model.isFaking, model.isOnRoute,
+         model.isPickingStart, model.isRouting, model.path.isEmpty]
     }
 
     private var hasProblem: Binding<Bool> {
@@ -63,7 +74,8 @@ struct LocationView: View {
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .onSubmit {
-                    if let first = search.suggestions.first { pick(first) }
+                    guard !search.text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                    go { await search.bestPlace() }
                 }
             if isSearching || !search.text.isEmpty {
                 Button {
@@ -85,13 +97,14 @@ struct LocationView: View {
         .padding(.horizontal, 16)
         .frame(minHeight: 48)
         .glass(in: Capsule(), interactive: true)
+        .onTapGesture { isSearching = true }
     }
 
     private var suggestions: some View {
         VStack(spacing: 0) {
             ForEach(search.suggestions) { suggestion in
                 Button {
-                    pick(suggestion)
+                    go { await search.place(for: suggestion) }
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(suggestion.title)
@@ -116,10 +129,10 @@ struct LocationView: View {
         .glass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
-    private func pick(_ suggestion: PlaceSearch.Suggestion) {
+    private func go(to find: @escaping () async -> Place?) {
         isSearching = false
         Task {
-            guard let place = await search.place(for: suggestion) else {
+            guard let place = await find() else {
                 model.problem = "Couldn’t find that place. Check that you’re online and try again."
                 return
             }
@@ -131,6 +144,7 @@ struct LocationView: View {
 
 private struct TabSwitch: View {
     @Binding var tab: LocationModel.Tab
+    @Namespace private var selection
 
     var body: some View {
         HStack(spacing: 0) {
@@ -157,7 +171,11 @@ private struct TabSwitch: View {
             .minimumScaleFactor(0.8)
             .foregroundStyle(isSelected ? Theme.accent : Theme.text)
             .frame(maxWidth: .infinity, minHeight: 40)
-            .background(isSelected ? Theme.glassButton : .clear, in: Capsule())
+            .background {
+                if isSelected {
+                    Capsule().fill(Theme.glassButton).matchedGeometryEffect(id: "selection", in: selection)
+                }
+            }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -167,10 +185,22 @@ private struct TabSwitch: View {
 
 private struct LocationMap: View {
     @ObservedObject var model: LocationModel
+    let onTap: (CLLocationCoordinate2D) -> Void
+
+    @State private var camera: MapCameraPosition
+    /// Follows the fake location, gliding between the updates of a route.
+    @State private var fake: CLLocationCoordinate2D?
+
+    init(model: LocationModel, onTap: @escaping (CLLocationCoordinate2D) -> Void) {
+        self.model = model
+        self.onTap = onTap
+        _camera = State(initialValue: model.lastCamera.map { .camera($0) } ?? .userLocation(fallback: .automatic))
+        _fake = State(initialValue: model.fakeCoordinate)
+    }
 
     var body: some View {
         MapReader { proxy in
-            Map(position: $model.camera) {
+            Map(position: $camera) {
                 if !model.isFaking { UserAnnotation() }
 
                 if model.tab == .route {
@@ -188,13 +218,28 @@ private struct LocationMap: View {
                     Annotation(selection.name, coordinate: selection.coordinate, anchor: .bottom) { SpotPin() }
                 }
 
-                if let fake = model.fakeCoordinate {
+                if let fake {
                     Annotation("You’re here", coordinate: fake) { LocationDot(color: Theme.fill) }
+                }
+                // Shows what the slider does before setting off.
+                if model.tab == .route, !model.isOnRoute, model.player.progress > 0, let position = model.player.position {
+                    Annotation("You’ll start here", coordinate: position) { LocationDot(color: Theme.fill) }
                 }
             }
             .mapControls {}
             .onTapGesture { point in
-                if let coordinate = proxy.convert(point, from: .local) { model.tapped(coordinate) }
+                if let coordinate = proxy.convert(point, from: .local) { onTap(coordinate) }
+            }
+            .onMapCameraChange(frequency: .onEnd) { context in
+                if !camera.followsUserLocation { model.lastCamera = context.camera }
+            }
+            .onChange(of: model.mapRequest) { _, request in
+                guard let request else { return }
+                withAnimation { camera = request.position }
+            }
+            .onChange(of: model.fakeCoordinate.map { [$0.latitude, $0.longitude] }, initial: true) {
+                let new = model.fakeCoordinate
+                withAnimation(Animation.following(from: fake, to: new)) { fake = new }
             }
         }
     }

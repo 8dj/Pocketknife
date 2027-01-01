@@ -7,6 +7,19 @@ struct RootView: View {
     @State private var tab: Tab = .tools
 
     var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            // Tools only exists after setup, so its location question doesn't cover the steps.
+            if setupFinished {
+                tabs.transition(.opacity)
+            } else {
+                SetupView { setupFinished = true }.transition(.opacity)
+            }
+        }
+        .animation(.default, value: setupFinished)
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             NavigationStack {
                 ToolsView(openSettings: { tab = .settings })
@@ -19,9 +32,6 @@ struct RootView: View {
             }
             .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }
             .tag(Tab.settings)
-        }
-        .fullScreenCover(isPresented: Binding(get: { !setupFinished }, set: { setupFinished = !$0 })) {
-            SetupView { setupFinished = true }
         }
     }
 }

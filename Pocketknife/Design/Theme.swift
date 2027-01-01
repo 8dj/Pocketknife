@@ -32,20 +32,61 @@ enum Theme {
 
 extension View {
     /// Real Liquid Glass on iOS 26 and later, Apple's blur before that.
+    /// The whole shape takes touches, so they don't fall through to what is behind the glass.
     @ViewBuilder
     func glass(in shape: some InsettableShape, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                .contentShape(shape)
         } else {
             background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                .overlay(shape.strokeBorder(.white.opacity(0.2), lineWidth: 1).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
+                .contentShape(shape)
         }
     }
 
     func card(cornerRadius: CGFloat = 26) -> some View {
         background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+extension View {
+    /// Screens without a navigation bar lose iOS's swipe from the left edge to go back.
+    func swipeBack() -> some View { background(SwipeBack()) }
+}
+
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        private weak var gesture: UIGestureRecognizer?
+        private weak var original: UIGestureRecognizerDelegate?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let gesture = navigationController?.interactivePopGestureRecognizer, gesture.delegate !== self else { return }
+            original = gesture.delegate
+            self.gesture = gesture
+            gesture.delegate = self
+            gesture.isEnabled = true
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            if let gesture, gesture.delegate === self { gesture.delegate = original }
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+
+        /// Otherwise a map under the finger would move instead.
+        func gestureRecognizer(
+            _ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool { true }
     }
 }
 

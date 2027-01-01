@@ -22,6 +22,8 @@ final class Connection: ObservableObject {
 
     private let queue = DispatchQueue(label: "pocketknife.connection", qos: .userInitiated)
     private var attempt: Task<Void, Never>?
+    /// What the last check was based on, to notice when the VPN changes after it.
+    private var didSeeVPN = false
 
     private init() {}
 
@@ -29,8 +31,11 @@ final class Connection: ObservableObject {
     @discardableResult
     func check() -> Task<Void, Never> {
         isPaired = PairingFile.exists
-        isVPNOn = DeviceInfo.isVPNOn
         if let attempt { return attempt }
+        let seesVPN = DeviceInfo.isVPNOn
+        // A working connection proves the VPN is on, even if it can't be seen.
+        if seesVPN || didSeeVPN || state != .ready { isVPNOn = seesVPN }
+        didSeeVPN = seesVPN
         guard isPaired else {
             state = .notPaired
             return Task {}
@@ -41,6 +46,26 @@ final class Connection: ObservableObject {
         }
         attempt = task
         return task
+    }
+
+    /// For a new pairing file. A check that is already running still uses the old one.
+    func checkAgain() {
+        guard let attempt else {
+            check()
+            return
+        }
+        Task {
+            await attempt.value
+            check()
+        }
+    }
+
+    /// iOS doesn't say when a VPN turns on or off, so this looks while the app is open.
+    func watchVPN() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled, attempt == nil, DeviceInfo.isVPNOn != didSeeVPN { check() }
+        }
     }
 
     /// Waits until the connection is ready, or throws what is wrong.
@@ -69,11 +94,12 @@ final class Connection: ObservableObject {
                 try await onQueue { try DeveloperImage.install(over: Tunnel()) }
             }
             state = .ready
+            isVPNOn = true
         } catch {
             NSLog("[Pocketknife] Connection failed: %@", String(describing: error))
             state = .failed(error.localizedDescription)
+            isVPNOn = DeviceInfo.isVPNOn
         }
-        isVPNOn = DeviceInfo.isVPNOn
     }
 
     private func onQueue<Value>(_ work: @escaping () throws -> Value) async throws -> Value {

@@ -56,6 +56,7 @@ enum RouteImporter {
             coords = parseText(data: data)
         default:
             coords = parseGPX(data: data).nonEmpty
+                ?? parseKML(data: data).nonEmpty
                 ?? (try? parseGeoJSON(data: data))?.nonEmpty
                 ?? parseText(data: data)
         }
@@ -83,20 +84,19 @@ enum RouteImporter {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw RouteImportError.parseFailure("Not valid JSON")
         }
-        var coords: [CLLocationCoordinate2D] = []
+        var lines: [CLLocationCoordinate2D] = []
+        var points: [CLLocationCoordinate2D] = []
 
         func extractCoords(from obj: Any) {
             if let arr = obj as? [[Double]], arr.first?.count ?? 0 >= 2 {
-                coords += arr.compactMap { c in
-                    let count = c.count
-                    if count >= 2 { return CLLocationCoordinate2D(latitude: c[1], longitude: c[0]) }
-                    return nil
+                lines += arr.compactMap { c in
+                    c.count >= 2 ? CLLocationCoordinate2D(latitude: c[1], longitude: c[0]) : nil
                 }
             } else if let arr = obj as? [Any] {
                 arr.forEach { extractCoords(from: $0) }
             } else if let dict = obj as? [String: Any] {
                 if let c = dict["coordinates"] as? [Double], c.count >= 2 {
-                    coords.append(CLLocationCoordinate2D(latitude: c[1], longitude: c[0]))
+                    points.append(CLLocationCoordinate2D(latitude: c[1], longitude: c[0]))
                 } else if let c = dict["coordinates"] {
                     extractCoords(from: c)
                 } else {
@@ -107,7 +107,8 @@ enum RouteImporter {
             }
         }
         extractCoords(from: json)
-        return coords
+        // Loose points next to a line are places along the way, not part of it.
+        return lines.nonEmpty ?? points
     }
 
     // MARK: - Plain text / CSV
@@ -134,18 +135,20 @@ enum RouteImporter {
 private final class XMLCoordinateParser: NSObject, XMLParserDelegate {
     enum Mode { case gpx, kml }
     private let mode: Mode
-    private var coords: [CLLocationCoordinate2D] = []
+    /// Everything found, by kind. Files often have loose places next to the route itself.
+    private var found: [String: [CLLocationCoordinate2D]] = [:]
     private var currentText = ""
     private var insideCoordinates = false
 
     init(mode: Mode) { self.mode = mode }
 
     func parse(data: Data) -> [CLLocationCoordinate2D] {
-        coords = []
+        found = [:]
         let parser = XMLParser(data: data)
         parser.delegate = self
         parser.parse()
-        return coords
+        let kinds = mode == .gpx ? ["trkpt", "rtept", "wpt"] : ["line", "point"]
+        return kinds.lazy.compactMap { self.found[$0] }.first ?? []
     }
 
     func parser(_ parser: XMLParser, didStartElement element: String,
@@ -157,7 +160,7 @@ private final class XMLCoordinateParser: NSObject, XMLParserDelegate {
                 if let latStr = attributes["lat"], let lonStr = attributes["lon"],
                    let lat = Double(latStr), let lon = Double(lonStr) {
                     let c = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
+                    if CLLocationCoordinate2DIsValid(c) { found[element, default: []].append(c) }
                 }
             }
         case .kml:
@@ -175,13 +178,13 @@ private final class XMLCoordinateParser: NSObject, XMLParserDelegate {
             insideCoordinates = false
             let tokens = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
                 .components(separatedBy: .whitespacesAndNewlines)
-            for token in tokens {
+            let block = tokens.compactMap { token -> CLLocationCoordinate2D? in
                 let parts = token.split(separator: ",").compactMap { Double($0) }
-                if parts.count >= 2 {
-                    let c = CLLocationCoordinate2D(latitude: parts[1], longitude: parts[0])
-                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
-                }
+                guard parts.count >= 2 else { return nil }
+                let c = CLLocationCoordinate2D(latitude: parts[1], longitude: parts[0])
+                return CLLocationCoordinate2DIsValid(c) ? c : nil
             }
+            if !block.isEmpty { found[block.count > 1 ? "line" : "point", default: []] += block }
         }
     }
 }

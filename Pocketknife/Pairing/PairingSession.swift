@@ -68,7 +68,7 @@ final class PairingSession: ObservableObject {
             try Task.checkCancellation()
             try PairingFile.save(file)
             phase = .paired
-            Connection.shared.check()
+            Connection.shared.checkAgain()
         } catch is CancellationError {
             phase = .idle
         } catch PairingHost.Failure.cancelled {

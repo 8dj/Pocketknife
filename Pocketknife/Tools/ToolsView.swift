@@ -74,9 +74,11 @@ private struct StatusPill: View {
 }
 
 private struct LocationCard: View {
-    @AppStorage(Preferences.Key.mapShown) private var isMapShown = true
+    /// Not @AppStorage, which skips animations.
+    @State private var isMapShown = Preferences.isMapShown
     @ObservedObject private var model = LocationModel.shared
     @ObservedObject private var real = RealLocation.shared
+    private let mapHeight: CGFloat = 330
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,9 +104,7 @@ private struct LocationCard: View {
                 }
                 .buttonStyle(.plain)
 
-                Button {
-                    withAnimation(.snappy) { isMapShown.toggle() }
-                } label: {
+                Button(action: showOrHideMap) {
                     Image(systemName: "chevron.down")
                         .rotationEffect(.degrees(isMapShown ? 180 : 0))
                 }
@@ -113,21 +113,35 @@ private struct LocationCard: View {
                 .accessibilityLabel(isMapShown ? "Hide map" : "Show map")
             }
 
-            if isMapShown {
-                NavigationLink {
-                    LocationView()
-                } label: {
-                    MapPreview(coordinate: model.fakeCoordinate ?? real.coordinate, isFake: model.isFaking)
-                        .frame(height: 330)
-                        .overlay(alignment: .topLeading) { status.padding(14) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open Location")
-                .transition(.opacity)
-                .onAppear { real.start() }
+            NavigationLink {
+                LocationView()
+            } label: {
+                MapPreview(coordinate: model.fakeCoordinate ?? real.coordinate, isFake: model.isFaking)
+                    .frame(height: mapHeight)
+                    .overlay(alignment: .topLeading) { status.padding(14) }
+                    // The map itself ignores touches, so the link needs its own shape to be tappable.
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Location")
+            // The map keeps its size and is covered up, so it doesn't reload or stretch on the way.
+            .frame(height: isMapShown ? mapHeight : 0, alignment: .top)
+            .clipped()
+            .opacity(isMapShown ? 1 : 0)
+            .allowsHitTesting(isMapShown)
+            .accessibilityHidden(!isMapShown)
         }
         .card(cornerRadius: 30)
+        .onAppear {
+            if isMapShown { real.start() }
+        }
+    }
+
+    private func showOrHideMap() {
+        let show = !isMapShown
+        withAnimation(.snappy(duration: 0.4)) { isMapShown = show }
+        Preferences.isMapShown = show
+        if show { real.start() }
     }
 
     private var status: some View {
@@ -147,7 +161,8 @@ private struct LocationCard: View {
     private var statusText: String {
         if let place = model.fakePlace { return place.name }
         if model.isOnRoute { return "On a route" }
-        return real.isDenied ? "Location access is off" : "Real location"
+        if real.isDenied { return "Location access is off" }
+        return real.coordinate == nil ? "Finding you…" : "Real location"
     }
 }
 
@@ -170,10 +185,12 @@ private struct MapPreview: View {
     let coordinate: CLLocationCoordinate2D?
     let isFake: Bool
     @State private var camera: MapCameraPosition = .automatic
+    /// Follows `coordinate`, gliding between the updates of a route.
+    @State private var shown: CLLocationCoordinate2D?
 
     var body: some View {
         Map(position: $camera, interactionModes: []) {
-            if let coordinate {
+            if let coordinate = shown {
                 Annotation("", coordinate: coordinate) {
                     LocationDot(color: isFake ? Theme.fill : .blue)
                 }
@@ -183,9 +200,19 @@ private struct MapPreview: View {
         .mapControls {}
         .allowsHitTesting(false)
         .onChange(of: coordinate.map { [$0.latitude, $0.longitude] }, initial: true) {
-            guard let coordinate else { return }
-            camera = .camera(MapCamera(centerCoordinate: coordinate, distance: 3_000))
+            withAnimation(Animation.following(from: shown, to: coordinate)) {
+                shown = coordinate
+                if let coordinate { camera = .camera(MapCamera(centerCoordinate: coordinate, distance: 3_000)) }
+            }
         }
+    }
+}
+
+extension Animation {
+    /// A route moves once a second, so short steps take just as long. Far ones are jumps.
+    static func following(from old: CLLocationCoordinate2D?, to new: CLLocationCoordinate2D?) -> Animation? {
+        guard let old, let new, RouteGeometry.distance(from: old, to: new) < 1_000 else { return nil }
+        return .linear(duration: 1)
     }
 }
 
