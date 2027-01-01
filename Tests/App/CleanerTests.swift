@@ -100,11 +100,12 @@ final class CleanerTests: XCTestCase {
         print("CLEANER pdf before: \(before.map { "\($0.title)=\($0.value)" })")
         XCTAssertEqual(before.first { $0.title == "Author" }?.value, "Nadia Example")
         XCTAssertTrue(before.contains { $0.title == "Editing history" })
+        XCTAssertNotNil(readable(original).range(of: Data("xmpmeta".utf8)), "This test can’t see what is packed")
 
         let clean = try PDFCleaner.clean(original)
         print("CLEANER pdf after: \(try PDFCleaner.details(of: clean).map { "\($0.title)=\($0.value)" }), table: \(table(of: clean))")
         XCTAssertEqual(try PDFCleaner.details(of: clean), [])
-        for secret in ["Nadia", "Contract", "Some Editor", "xmpmeta"] { XCTAssertNil(clean.range(of: Data(secret.utf8)), "Still says \(secret)") }
+        for secret in ["Nadia", "Contract", "Some Editor", "xmpmeta", "Quartz"] { XCTAssertNil(readable(clean).range(of: Data(secret.utf8)), "Still says \(secret)") }
         let document = try XCTUnwrap(PDFDocument(data: clean))
         XCTAssertEqual(document.pageCount, 1)
         XCTAssertTrue(document.string?.contains("Hello page") ?? false, "The text is gone: \(document.string ?? "nil")")
@@ -136,9 +137,43 @@ final class CleanerTests: XCTestCase {
 
         let clean = try PDFCleaner.clean(original)
         XCTAssertEqual(try PDFCleaner.details(of: clean), [])
-        for secret in ["Nadia", "iPhone 16", "D:2023"] { XCTAssertNil(clean.range(of: Data(secret.utf8)), "Still says \(secret)") }
+        for secret in ["Nadia", "iPhone 16", "D:20"] { XCTAssertNil(readable(clean).range(of: Data(secret.utf8)), "Still says \(secret)") }
         let left = try XCTUnwrap(PDFDocument(data: clean)?.page(at: 0))
         XCTAssertEqual(left.annotations.first?.contents, "Looks good to me", "What a comment says isn’t hidden, so it stays")
+    }
+
+    /// Word and Acrobat pack most of it, so the names aren't readable until the file is unpacked.
+    func testPDFsFromOtherPrograms() throws {
+        let documents = URL(filePath: try XCTUnwrap(ProcessInfo.processInfo.environment["DOCUMENTS"], "No documents"))
+        for name in ["packed.pdf", "packed-only-history.pdf", "unpacked.pdf"] {
+            let original = try Data(contentsOf: documents.appending(path: name)), before = try PDFCleaner.details(of: original)
+            print("CLEANER \(name) before: \(before.map { "\($0.title)=\($0.value)" })")
+            XCTAssertNotNil(readable(original).range(of: Data("Nadia".utf8)), name)
+            XCTAssertEqual(before.first { $0.title == "Author" }?.value, name.contains("only") ? nil : "Nadia Example", name)
+            for title in ["Comments by", "Notes in its photos", "Editing history"] { XCTAssertTrue(before.contains { $0.title == title }, "\(name) has \(title)") }
+
+            let clean = try PDFCleaner.clean(original)
+            XCTAssertEqual(try PDFCleaner.details(of: clean), [], name)
+            for secret in ["Nadia", "Canon", "Microsoft Word", "2026", "xmpmeta"] { XCTAssertNil(readable(clean).range(of: Data(secret.utf8)), "\(name) still says \(secret)") }
+            let document = try XCTUnwrap(PDFDocument(data: clean)), page = try XCTUnwrap(document.page(at: 0))
+            XCTAssertTrue(document.string?.contains("Quarterly report") ?? false, "\(name): \(document.string ?? "nil")")
+            XCTAssertTrue(document.string?.contains("D:2024") ?? false, "What is written on a page has to stay")
+            XCTAssertTrue(page.annotations.contains { $0.contents == "Looks good to me" }, "\(name) lost its comment")
+            XCTAssertTrue(page.annotations.contains { $0.url?.host() == "example.com" }, "\(name) lost its link")
+        }
+    }
+
+    /// Everything in a PDF, and its packed parts unpacked as well. A name could hide in there.
+    private func readable(_ file: Data) -> Data {
+        var all = file, start = file.startIndex
+        while let open = file.range(of: Data("stream".utf8), in: start..<file.endIndex)?.upperBound,
+              let close = file.range(of: Data("endstream".utf8), in: open..<file.endIndex) {
+            // Two bytes in front say how it is packed.
+            let packed = Data(file[open..<close.lowerBound].drop { $0 == 10 || $0 == 13 }.dropFirst(2))
+            if let text = try? (packed as NSData).decompressed(using: .zlib) { all += text as Data }
+            start = close.upperBound
+        }
+        return all
     }
 
     /// The facts as they are in the file, to see whether iOS still writes them in the open.

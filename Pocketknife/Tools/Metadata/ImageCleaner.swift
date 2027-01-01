@@ -57,9 +57,13 @@ enum ImageCleaner {
         // Which way is up has to be one of the notes. As an option of its own, iOS refuses it together with them.
         let notes = CGImageMetadataCreateMutable()
         CGImageMetadataSetValueMatchingImageProperty(notes, kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFOrientation, NSNumber(value: up))
-        let options: [CFString: Any] = [kCGImageDestinationMetadata: notes, kCGImageDestinationMergeMetadata: false]
+        let options: [CFString: Any] = [
+            kCGImageDestinationMetadata: notes, kCGImageDestinationMergeMetadata: false,
+            kCGImageMetadataShouldExcludeXMP: true, kCGImageMetadataShouldExcludeGPS: true
+        ]
         guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil) else { return nil }
-        return output as Data
+        // HEIC photos keep their newer notes in spite of that.
+        return PhotoNotes.withoutTexts(output as Data)
     }
 
     /// For kinds that can't be copied that way. Packs the picture again at high quality.
@@ -82,8 +86,8 @@ enum ImageCleaner {
     private static func labels(in source: CGImageSource) -> Int? {
         guard let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
               let tags = CGImageMetadataCopyTags(metadata) as? [CGImageMetadataTag] else { return nil }
-        // The basics are listed above, or only say how big the picture is and which way is up.
-        let known: Set<String> = ["exif", "exifEX", "tiff", "aux"]
+        // The basics are listed above, or only say how big the picture is, which way is up and how bright it may shine.
+        let known: Set<String> = ["exif", "exifEX", "tiff", "aux", "iio", "HDRGainMap", "hdrgm", "apdi"]
         return tags.filter { tag in
             guard let prefix = CGImageMetadataTagCopyPrefix(tag) as String? else { return true }
             let name = CGImageMetadataTagCopyName(tag) as String? ?? ""

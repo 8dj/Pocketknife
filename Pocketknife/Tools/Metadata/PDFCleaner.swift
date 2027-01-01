@@ -22,7 +22,7 @@ enum PDFCleaner {
         ].compactMap { $0 }
         let writers = Set(comments(in: document).compactMap(\.userName)).filter { !$0.isEmpty }
         if !writers.isEmpty { found.append(HiddenDetail(.person, "Comments by", writers.sorted().joined(separator: ", "))) }
-        if !PDFNotes.inPhotos(data).isEmpty { found.append(HiddenDetail(.identifier, "Notes in its photos", "Yes")) }
+        if !PhotoNotes.inJPEGs(data).isEmpty { found.append(HiddenDetail(.identifier, "Notes in its photos", "Yes")) }
         if hasHistory(data) { found.append(HiddenDetail(.identifier, "Editing history", "Yes")) }
         return found.sorted { $0.kind < $1.kind }
     }
@@ -31,11 +31,13 @@ enum PDFCleaner {
         (0..<document.pageCount).flatMap { document.page(at: $0)?.annotations ?? [] }
     }
 
-    /// A second set of notes that programs like Acrobat and Word add. It is often packed, so looking for text isn't enough.
+    /// Word and Acrobat pack the second set of notes, and then only a copy that iOS writes shows that it is there.
     private static func hasHistory(_ data: Data) -> Bool {
-        guard let provider = CGDataProvider(data: data as CFData), let catalog = CGPDFDocument(provider)?.catalog else { return false }
-        var notes: CGPDFStreamRef?
-        return CGPDFDictionaryGetStream(catalog, "Metadata", &notes) && notes != nil
+        if !PDFNotes.history(in: data).isEmpty { return true }
+        guard data.range(of: Data("/ObjStm".utf8)) != nil, let document = PDFDocument(data: data) else { return false }
+        // Without a change iOS may hand back the file as it was.
+        document.documentAttributes = [:]
+        return document.dataRepresentation().map { !PDFNotes.history(in: $0).isEmpty } ?? false
     }
 
     static func clean(_ data: Data) throws -> Data {
@@ -54,7 +56,7 @@ enum PDFCleaner {
     /// Nothing may be left, except for the date of today and the name of iOS. It writes those into every PDF it makes,
     /// and wiping them is only possible while it doesn't pack them.
     private static func isClean(_ data: Data, since start: Date) -> Bool {
-        guard let document = PDFDocument(data: data), !hasHistory(data), PDFNotes.inPhotos(data).isEmpty,
+        guard let document = PDFDocument(data: data), !hasHistory(data), PhotoNotes.inJPEGs(data).isEmpty,
               comments(in: document).allSatisfy({ $0.userName?.isEmpty ?? true }) else { return false }
         return (document.documentAttributes ?? [:]).allSatisfy { key, value in
             switch key as? PDFDocumentAttribute ?? PDFDocumentAttribute(rawValue: key as? String ?? "") {

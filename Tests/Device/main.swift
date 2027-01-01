@@ -55,7 +55,9 @@ XCTMain([
         ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),
         ("testChecksum", FileTests.testChecksum),
         ("testMP3", FileTests.testMP3),
-        ("testNotesInPDFs", FileTests.testNotesInPDFs)
+        ("testNotesInPDFs", FileTests.testNotesInPDFs),
+        ("testARealPDFLosesItsNotes", FileTests.testARealPDFLosesItsNotes),
+        ("testNotesInPhotos", FileTests.testNotesInPhotos)
     ]),
     testCase([
         ("testSubnets", LogicTests.testSubnets),

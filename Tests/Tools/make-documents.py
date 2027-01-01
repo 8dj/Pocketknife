@@ -1,7 +1,7 @@
 """Writes documents with a known author into a folder, for the cleaners: make-documents.py <folder> [stored]
 
 `stored` leaves them uncompressed, because Foundation on Linux can't unpack."""
-import io, os, sys, zipfile
+import io, os, shutil, sys, zipfile
 
 folder, stored = sys.argv[1], "stored" in sys.argv[2:]
 os.makedirs(folder, exist_ok=True)
@@ -58,3 +58,7 @@ def ape(flags): return b"APETAGEX" + (2000).to_bytes(4, "little") + (len(ape_ite
 id3v1 = b"TAG" + b"Song".ljust(30, b"\0") + NAME.encode().ljust(30, b"\0") + bytes(65)
 open(os.path.join(folder, "music-only.mp3"), "wb").write(music)
 open(os.path.join(folder, "song.mp3"), "wb").write(id3 + id3 + music + ape(0xA0000000) + ape_item + ape(0x80000000) + id3v1)
+
+# One that Word and Acrobat could have written, made with pikepdf: packed the way they do it, and unpacked the way iOS does it.
+samples = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Documents")
+for name in os.listdir(samples): shutil.copy(os.path.join(samples, name), folder)

@@ -10,7 +10,7 @@ mkdir -p "$OUT"
   Pocketknife/Device/{Plist,Tunnel+Services,LiveFeed,InstalledApp,Permission,IconFeed,AppControl,DebugSession,Heartbeat}.swift Pocketknife/Connection/LinkError.swift \
   Pocketknife/Tools/Battery/Battery{Reading,Feed}.swift Pocketknife/Tools/Performance/ProcessLoad.swift \
   Pocketknife/Tools/Console/{LogLine,LogBook}.swift Pocketknife/Tools/Traffic/{TrafficLedger,TrafficFeed,Trackers}.swift \
-  Pocketknife/Tools/Metadata/{HiddenDetail,ZipArchive,OfficeCleaner,MP3Cleaner,PDFNotes}.swift \
+  Pocketknife/Tools/Metadata/{HiddenDetail,ZipArchive,OfficeCleaner,MP3Cleaner,PDFNotes,PhotoNotes}.swift \
   Pocketknife/Tools/HomeScreen/{HomeLayout,SavedLayouts}.swift Pocketknife/Tools/Permissions/PrivacyReport.swift \
   Pocketknife/Tools/Saver/{MediaLink,FoundMedia}.swift Pocketknife/Tools/Stories/StoryFeed.swift Pocketknife/Tools/Capture/{Packet,CaptureLedger,CaptureFeed}.swift Pocketknife/Tools/Blocker/BlockProfile.swift Pocketknife/Tools/Wifi/NetworkMath.swift \
   -L "${FAKEPHONE:-Tests/FakePhone/target/release}" -lfakephone -lm -lpthread -ldl
