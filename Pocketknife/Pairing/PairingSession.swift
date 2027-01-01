@@ -14,9 +14,15 @@ final class PairingSession: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
 
+    #if targetEnvironment(simulator)
+    private typealias Host = SimulatedPairingHost
+    #else
+    private typealias Host = PairingHost
+    #endif
+
     private let display = CodeDisplay()
     private let keepAwake = KeepAwake(required: true)
-    private var host: PairingHost?
+    private var host: Host?
     private var service: NetService?
     private var task: Task<Void, Never>?
 
@@ -52,7 +58,7 @@ final class PairingSession: ObservableObject {
             await display.prepare()
             keepAwake.hold()
 
-            let host = try PairingHost()
+            let host = try Host()
             self.host = host
             advertise(host.advertisement)
 
@@ -115,8 +121,13 @@ private final class LocalNetworkPermission {
     private var continuation: CheckedContinuation<Bool, Never>?
 
     static func request() async -> Bool {
+        #if targetEnvironment(simulator)
+        // The Mac decides there, not iOS.
+        return true
+        #else
         let permission = LocalNetworkPermission()
         return await permission.run()
+        #endif
     }
 
     private func run() async -> Bool {
