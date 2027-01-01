@@ -20,6 +20,8 @@ struct PocketknifeApp: App {
                 .task {
                     await LiveActivities.endLeftovers()
                     await PerformanceOverlay.endLeftover()
+                    // Deliveries and the like go on where they were.
+                    _ = IslandModel.shared
                 }
                 .task(id: scenePhase) {
                     if scenePhase == .active { await Connection.shared.watchVPN() }
