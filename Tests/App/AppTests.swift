@@ -8,6 +8,7 @@ import XCTest
 final class MapAnimationTests: XCTestCase {
     /// Opening and closing the map has to pass through the sizes in between.
     func testArrowAnimatesTheMap() async throws {
+        describeButtons()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: ToolsView(openSettings: {}))
@@ -17,7 +18,7 @@ final class MapAnimationTests: XCTestCase {
         try await Task.sleep(for: .seconds(3))
 
         for (label, next) in [("Hide map", "Show map"), ("Show map", "Hide map")] {
-            let arrow = try XCTUnwrap(element(label, in: window), "No \(label) button")
+            let arrow = try XCTUnwrap(element(label, in: window), "No \(label) button, only \(labels(in: window))")
             let start = bottomOfCard(in: window)
             XCTAssertTrue(arrow.accessibilityActivate())
 
@@ -93,23 +94,38 @@ final class MapAnimationTests: XCTestCase {
         } ?? 0
     }
 
+    /// SwiftUI only describes its buttons while VoiceOver or a test is asking. There is no public way
+    /// to ask from inside the app.
+    private func describeButtons() {
+        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+        guard let library = dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW),
+              let symbol = dlsym(library, "_AXSSetAutomationEnabled") else { return XCTFail("No accessibility library") }
+        typealias Switch = @convention(c) (Int32) -> Void
+        unsafeBitCast(symbol, to: Switch.self)(1)
+    }
+
     private func element(_ label: String, in root: NSObject) -> NSObject? {
+        allElements(in: root).first { $0.accessibilityLabel == label }
+    }
+
+    private func labels(in root: NSObject) -> [String] { allElements(in: root).compactMap(\.accessibilityLabel) }
+
+    private func allElements(in root: NSObject) -> [NSObject] {
         var seen = Set<ObjectIdentifier>()
-        func search(_ object: NSObject) -> NSObject? {
-            guard seen.insert(ObjectIdentifier(object)).inserted else { return nil }
-            if object.isAccessibilityElement, object.accessibilityLabel == label { return object }
+        var found: [NSObject] = []
+        func search(_ object: NSObject) {
+            guard seen.insert(ObjectIdentifier(object)).inserted else { return }
+            if object.accessibilityLabel != nil { found.append(object) }
             var children = (object.accessibilityElements ?? []).compactMap { $0 as? NSObject }
             let count = object.accessibilityElementCount()
             if children.isEmpty, count != NSNotFound, count > 0, count < 1_000 {
                 children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject }
             }
             if let view = object as? UIView { children += view.subviews }
-            for child in children {
-                if let found = search(child) { return found }
-            }
-            return nil
+            children.forEach(search)
         }
-        return search(root)
+        search(root)
+        return found
     }
 }
 
