@@ -155,7 +155,7 @@ jobs:
   ios-27:
     name: Tests on iOS 27
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:
@@ -169,32 +169,26 @@ jobs:
           xcodebuild -version
       # Before the simulator starts, because a fresh iOS 27 keeps this Mac busy for a long time.
       - name: Build for testing
-        timeout-minutes: 20
+        id: build
+        timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild build-for-testing ARCHS=arm64 \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination 'generic/platform=iOS Simulator' \
             | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
       - name: Start a simulator
+        timeout-minutes: 8
         run: |
           ID=$(xcrun simctl list devices available -j | python3 Tests/Tools/pick-simulator.py 27.0 "iPhone 17")
           echo "SIM=$ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID"
           xcrun simctl location "$ID" set 35.6595,139.7005
-      - name: With the part that draws the Dynamic Island
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 \
-            -only-testing:AppTests/IslandPartTests -only-testing:ScreenTests/IslandTests/testTheIslandShowsTheCode 2>&1 \
-            | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|\*\*"
-      - name: Without it
-        if: ${{ !cancelled() }}
-        timeout-minutes: 12
-        run: Tests/Tools/without-island-part.sh
-      - name: Show what was on screen
-        if: always()
-        run: awk '/^SPRINGBOARD/{p=1} p{print} /^END OF S/{p=0}' test.log without.log || true
+      # On this Mac xcodebuild often doesn't quit after the last test. What counts is that every test passed.
+      - name: Without the part that draws the Dynamic Island
+        timeout-minutes: 9
+        run: Tests/Tools/island-27.sh without
+      - name: With it
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: Tests/Tools/island-27.sh with
