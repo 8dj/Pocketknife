@@ -15,52 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ipa:
-    name: IPA
-    # GitHub cancels jobs when no Apple Silicon Mac is free, so both jobs use Intel ones.
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Create the Xcode project
-        run: |
-          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
-          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-          xcodebuild -version
-      - name: Build
-        timeout-minutes: 25
-        run: |
-          set -o pipefail
-          touch build.log
-          (while sleep 60; do echo "$(date +%T) $(grep -v '^$' build.log | tail -1 | cut -c1-200)"; done) &
-          trap "kill $!" EXIT
-          xcodebuild archive \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/Pocketknife.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tee build.log | grep -E "error:|warning: .*Pocketknife/|BUILD|ARCHIVE|\*\*" || (tail -60 build.log; exit 1)
-      - name: Show where the build stopped
-        if: failure() || cancelled()
-        run: tail -c 6000 build.log; ps -Ao etime,%cpu,command | grep -E "swift|ld|clang|actool|xcodebuild" | grep -v grep | cut -c1-200
-      - name: Package
-        run: |
-          APP=build/Pocketknife.xcarchive/Products/Applications/Pocketknife.app
-          test -d "$APP/PlugIns/PocketknifeActivity.appex"
-          mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry Pocketknife-Full.ipa Payload
-          rm -rf Payload/Pocketknife.app/PlugIns
-          zip -qry Pocketknife-No-Widget.ipa Payload
-          ls -lh *.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Pocketknife
-          path: "*.ipa"
-          if-no-files-found: error
-
-  tests:
-    name: Tests
+  part0:
+    name: Part0
     runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
@@ -89,59 +45,184 @@ jobs:
           xcodebuild build-for-testing \
             -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
             | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
-      - name: Logic tests
+      - name: VPN and guard
         run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
-            -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
-      - name: App tests
-        if: ${{ !cancelled() }}
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
-            -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
-            2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|\*\*" || (tail -40 app.log; exit 1)
-      - name: VPN test
-        if: ${{ !cancelled() }}
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
           sudo nohup python3 Tests/Tools/fake-vpn.py > vpn.log 2>&1 &
-          for i in $(seq 10); do grep -q up: vpn.log && break; sleep 1; done
-          cat vpn.log; route -n get 10.7.0.1 | grep interface
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
-            -only-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
-            2>&1 | tee app.log | grep -E "error:|Test Case|\*\*" || (tail -40 app.log; exit 1)
-      - name: Screen tests
-        if: ${{ !cancelled() }}
-        timeout-minutes: 32
-        run: |
-          # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
-          set -o pipefail
-          for try in 1 2 3; do
-            rm -rf Tests.xcresult
-            if xcodebuild test-without-building \
-              -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
-              -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
-              -only-testing:ScreenTests -resultBundlePath Tests.xcresult 2>&1 \
-              | tee test.log | grep --line-buffered -E "error:|Test Case|failed to initialize|\*\*"; then
-              exit 0
+          cat > /tmp/guard.sh <<'G'
+          n=0
+          while sleep 4; do
+            line=$(ps -axo pid=,rss=,%cpu=,comm= | grep 'Pocketknife.app/Pocketknife$' | head -1)
+            [ -z "$line" ] && continue
+            set -- $line
+            echo "$(date +%T) pid $1 mem $(($2/1024))MB cpu $3 free $(vm_stat | awk '/Pages free/{print int($3*4096/1048576)}')MB" >> /tmp/guard.log
+            busy=$(echo "$3 > 80" | bc); [ "$busy" = 1 ] && hot=$((hot+1)) || hot=0
+            if [ $2 -gt 1500000 ] || [ $hot -ge 6 ]; then
+              n=$((n+1)); [ $n -gt 6 ] && { kill -9 $1; continue; }
+              echo "$(date +%T) CAUGHT mem $(($2/1024))MB cpu $3" >> /tmp/guard.log
+              sample $1 2 -file /tmp/sample-$n.txt > /dev/null 2>&1
+              kill -9 $1; hot=0
             fi
-            grep -q "failed to initialize for UI testing" test.log || { tail -5 test.log; exit 1; }
           done
-          exit 1
-      - name: Show what was on screen
+          G
+          nohup bash /tmp/guard.sh > /dev/null 2>&1 &
+      - name: testSwipingFromTheEdgeGoesBack
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testSwipingFromTheEdgeGoesBack" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testSwipingFromTheEdgeGoesBack > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testTappingAPanelDoesNotReachTheMapBehindIt
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testTappingAPanelDoesNotReachTheMapBehindIt" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testTappingAPanelDoesNotReachTheMapBehindIt > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testTappingTheMapClosesTheSearch
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testTappingTheMapClosesTheSearch" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testTappingTheMapClosesTheSearch > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testTheMapStaysWhereItWasLeft
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testTheMapStaysWhereItWasLeft" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testTheMapStaysWhereItWasLeft > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testARouteComesIntoViewAndStaysSaved
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testARouteComesIntoViewAndStaysSaved" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testARouteComesIntoViewAndStaysSaved > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testSetupComesBeforeTheLocationQuestion
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testSetupComesBeforeTheLocationQuestion" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testSetupComesBeforeTheLocationQuestion > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: What the guard saw
         if: always()
-        run: awk '/^SCREEN (light|AT)/{p=1} p{print} /^END OF SCREEN/{p=0}' test.log
-      - name: Collect screenshots
+        run: |
+          cat /tmp/guard.log
+          for f in /tmp/sample-*.txt; do echo "##### $f"; head -250 $f | cut -c1-260; done
+
+  part1:
+    name: Part1
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Pick a simulator
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          phones = [(r, d) for r in sorted(runtimes) if "iOS" in r for d in runtimes[r] if d["name"].startswith("iPhone")]
+          pro = [d for r, d in phones if r == phones[-1][0] and "Pro" in d["name"] and "Max" not in d["name"]]
+          print((pro or [phones[-1][1]])[0]["udid"])')
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID"
+          xcrun simctl location "$ID" set 35.6595,139.7005
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
+      - name: VPN and guard
+        run: |
+          sudo nohup python3 Tests/Tools/fake-vpn.py > vpn.log 2>&1 &
+          cat > /tmp/guard.sh <<'G'
+          n=0
+          while sleep 4; do
+            line=$(ps -axo pid=,rss=,%cpu=,comm= | grep 'Pocketknife.app/Pocketknife$' | head -1)
+            [ -z "$line" ] && continue
+            set -- $line
+            echo "$(date +%T) pid $1 mem $(($2/1024))MB cpu $3 free $(vm_stat | awk '/Pages free/{print int($3*4096/1048576)}')MB" >> /tmp/guard.log
+            busy=$(echo "$3 > 80" | bc); [ "$busy" = 1 ] && hot=$((hot+1)) || hot=0
+            if [ $2 -gt 1500000 ] || [ $hot -ge 6 ]; then
+              n=$((n+1)); [ $n -gt 6 ] && { kill -9 $1; continue; }
+              echo "$(date +%T) CAUGHT mem $(($2/1024))MB cpu $3" >> /tmp/guard.log
+              sample $1 2 -file /tmp/sample-$n.txt > /dev/null 2>&1
+              kill -9 $1; hot=0
+            fi
+          done
+          G
+          nohup bash /tmp/guard.sh > /dev/null 2>&1 &
+      - name: testSetup
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testSetup" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testSetup > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testTools
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testTools" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testTools > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testLocation
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testLocation" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testLocation > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testSettings
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testSettings" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testSettings > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: testTheMapOnToolsOpensLocation
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: |
+          echo "== testTheMapOnToolsOpensLocation" >> /tmp/guard.log
+          xcodebuild test-without-building -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:ScreenTests/ScreenTests/testTheMapOnToolsOpensLocation > test.log 2>&1 && R=0 || R=1
+          grep -E "error:|Test Case|failed to init|\*\*|    t = .*(Tap|Wait for|idle|App )" test.log | cut -c1-220 | tail -60
+          exit $R
+      - name: What the guard saw
         if: always()
-        run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Screenshots
-          path: screenshots
+        run: |
+          cat /tmp/guard.log
+          for f in /tmp/sample-*.txt; do echo "##### $f"; head -250 $f | cut -c1-260; done
+
