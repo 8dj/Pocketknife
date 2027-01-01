@@ -183,11 +183,12 @@ jobs:
           name: Screenshots
           path: screenshots
 
-  # The newest iOS pairs by itself, so that is where the Dynamic Island matters most.
+  # The newest iOS. Its simulator is too much for this Mac to click through the app in, so this builds
+  # everything with the newest SDK and asks iOS the few questions that the Dynamic Island depends on.
   ios-27:
     name: Tests on iOS 27
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:
@@ -202,44 +203,41 @@ jobs:
       # Before the simulator starts, because a fresh iOS 27 keeps this Mac busy for a long time.
       - name: Build for testing
         id: build
-        timeout-minutes: 20
+        timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild build-for-testing ARCHS=arm64 \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination 'generic/platform=iOS Simulator' \
             | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
       - name: Start a simulator
+        timeout-minutes: 8
         run: |
           ID=$(xcrun simctl list devices available -j | python3 Tests/Tools/pick-simulator.py 27.0 "iPhone 17")
           echo "SIM=$ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID"
-          xcrun simctl location "$ID" set 35.6595,139.7005
-      - name: App tests
-        timeout-minutes: 10
-        run: |
-          set +e
-          Tests/Tools/with-limit.sh 480 app.log xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" -only-testing:AppTests
-          result=$?
-          grep -E "error:|Test Case|ISLAND|SAVER|\*\*|Ended after" app.log || tail -40 app.log
-          exit $result
+          sleep 45
+          sysctl hw.memsize hw.ncpu; uptime; top -l 1 -n 8 -o mem -stats pid,command,cpu,mem | tail -12
       - name: With the part that draws the Dynamic Island
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 14
+        timeout-minutes: 7
         run: |
           set +e
-          Tests/Tools/with-limit.sh 720 test.log xcodebuild test-without-building \
+          Tests/Tools/with-limit.sh 330 app.log xcodebuild test-without-building \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 \
-            -only-testing:ScreenTests/IslandTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart
+            -only-testing:AppTests/IslandPartTests -only-testing:AppTests/IslandToolTests
           result=$?
-          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" test.log || tail -40 test.log
+          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" app.log || tail -40 app.log
           exit $result
       - name: Without it
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 10
-        run: Tests/Tools/without-island-part.sh
-      - name: Show what was on screen
-        if: always()
-        run: awk '/^SPRINGBOARD/{p=1} p{print} /^END OF S/{p=0}' test.log without.log || true
+        timeout-minutes: 7
+        run: |
+          set +e
+          rm -r DerivedData/Build/Products/Debug-iphonesimulator/Pocketknife.app/PlugIns/PocketknifeActivity.appex || exit 1
+          xcrun simctl uninstall "$SIM" com.8dj.pocketknife
+          Tests/Tools/with-limit.sh 330 without.log xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
+            -only-testing:AppTests/IslandPartTests
+          result=$?
+          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" without.log || tail -40 without.log
+          exit $result

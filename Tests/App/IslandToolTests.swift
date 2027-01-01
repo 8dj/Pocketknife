@@ -74,11 +74,12 @@ final class IslandToolTests: XCTestCase {
         await model.start(.delivery, length: 4)
         XCTAssertNil(model.problem)
         XCTAssertEqual(model.running, [.delivery])
-        let activity = try XCTUnwrap(Activity<IslandAttributes>.activities.first { $0.attributes.kind == "delivery" && $0.activityState == .active })
-        XCTAssertEqual(activity.content.state.title, "Corner Bakery")
+        // Looked up every time, because one that was fetched before may keep what it had then.
+        func shown() -> IslandContent? { Activity<IslandAttributes>.activities.first { $0.attributes.kind == "delivery" && $0.activityState != .dismissed }?.content.state }
+        XCTAssertEqual(shown()?.title, "Corner Bakery")
         var seen: [String] = []
-        for _ in 0..<60 where seen.last != "Enjoy your meal" {
-            if seen.last != activity.content.state.status { seen.append(activity.content.state.status) }
+        for _ in 0..<70 where seen.last != "Enjoy your meal" {
+            if let status = shown()?.status, seen.last != status { seen.append(status) }
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertEqual(seen, ["Preparing your order", "On the way", "Almost there", "Enjoy your meal"])
