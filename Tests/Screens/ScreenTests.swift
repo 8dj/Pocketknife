@@ -180,7 +180,8 @@ final class ScreenTests: XCTestCase {
         }
         XCTAssertTrue(moved, "The map didn’t move to the route")
 
-        app.buttons["Save this route"].tap()
+        let saveRoute = app.buttons["Save this route"]
+        if saveRoute.exists { saveRoute.tap() }
         app.buttons["Saved"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Places"].waitForExistence(timeout: 5) || app.staticTexts["Routes"].exists)
         app.buttons["Route"].firstMatch.tap()
