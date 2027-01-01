@@ -148,6 +148,37 @@ private struct WalkerMap: View {
     }
 }
 
+@MainActor
+final class ToolTests: XCTestCase {
+    func testEveryToolHasItsSymbol() {
+        for tool in Tool.allCases { XCTAssertNotNil(UIImage(systemName: tool.symbol), "\(tool.title): \(tool.symbol)") }
+    }
+
+    func testEveryToolIsInOneGroup() {
+        XCTAssertEqual(Tool.Group.allCases.flatMap(\.tools).count, Tool.allCases.count)
+    }
+
+    func testSystemLoad() async throws {
+        let before = try XCTUnwrap(SystemLoad.ticks())
+        try await Task.sleep(for: .seconds(1))
+        let after = try XCTUnwrap(SystemLoad.ticks())
+        let percent = try XCTUnwrap(after.percent(since: before))
+        XCTAssertTrue((0...100).contains(percent), "\(percent)")
+        XCTAssertNil(before.percent(since: after), "Time doesn’t run backwards")
+        XCTAssertGreaterThan(try XCTUnwrap(SystemLoad.memoryUsed()), 100_000_000)
+    }
+
+    func testAppStoreArtwork() {
+        let answer = #"{"resultCount":1,"results":[{"artworkUrl512":"https://is1-ssl.mzstatic.com/image/thumb/a/b/AppIcon.png/512x512bb.jpg"}]}"#
+        XCTAssertEqual(
+            AppStoreArtwork.artworkAddress(in: Data(answer.utf8))?.absoluteString,
+            "https://is1-ssl.mzstatic.com/image/thumb/a/b/AppIcon.png/1024x1024bb.png"
+        )
+        XCTAssertNil(AppStoreArtwork.artworkAddress(in: Data(#"{"resultCount":0,"results":[]}"#.utf8)))
+        XCTAssertNil(AppStoreArtwork.artworkAddress(in: Data("sorry".utf8)))
+    }
+}
+
 final class VPNTests: XCTestCase {
     func testNoticesThatTheVPNIsOff() {
         XCTAssertFalse(DeviceInfo.isVPNOn)

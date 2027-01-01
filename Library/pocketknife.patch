@@ -1,0 +1,322 @@
+diff --git a/ffi/src/os_trace_relay.rs b/ffi/src/os_trace_relay.rs
+index e7223b0..3cbb7c0 100644
+--- a/ffi/src/os_trace_relay.rs
++++ b/ffi/src/os_trace_relay.rs
+@@ -257,13 +257,13 @@ pub unsafe extern "C" fn os_trace_relay_next(
+                 pid: r.pid,
+                 timestamp: r.timestamp.and_utc().timestamp(),
+                 level: r.level as u8,
+-                image_name: CString::new(r.image_name).unwrap().into_raw(),
+-                filename: CString::new(r.filename).unwrap().into_raw(),
+-                message: CString::new(r.message).unwrap().into_raw(),
++                image_name: c_text(r.image_name),
++                filename: c_text(r.filename),
++                message: c_text(r.message),
+                 label: if let Some(label) = r.label {
+                     Box::into_raw(Box::new(SyslogLabel {
+-                        subsystem: CString::new(label.subsystem).unwrap().into_raw(),
+-                        category: CString::new(label.category).unwrap().into_raw(),
++                        subsystem: c_text(label.subsystem),
++                        category: c_text(label.category),
+                     }))
+                 } else {
+                     std::ptr::null()
+@@ -324,3 +324,10 @@ pub unsafe extern "C" fn os_trace_relay_free_log(log: *mut OsTraceLog) {
+         }
+     }
+ }
++
++/// C ends a text at the first zero byte, and log messages can contain one.
++fn c_text(text: String) -> *mut c_char {
++    CString::new(text.replace('\0', " "))
++        .unwrap_or_default()
++        .into_raw()
++}
+diff --git a/ffi/src/springboardservices.rs b/ffi/src/springboardservices.rs
+index 77d10d1..84aaa5a 100644
+--- a/ffi/src/springboardservices.rs
++++ b/ffi/src/springboardservices.rs
+@@ -1,5 +1,5 @@
+ use std::{
+-    ffi::{CStr, c_void},
++    ffi::{CStr, c_char, c_void},
+     ptr::null_mut,
+ };
+ 
+@@ -7,7 +7,7 @@ use idevice::{
+     IdeviceError, IdeviceService, provider::IdeviceProvider,
+     springboardservices::SpringBoardServicesClient,
+ };
+-use plist_ffi::plist_t;
++use plist_ffi::{PlistWrapper, plist_t};
+ 
+ use crate::{
+     IdeviceFfiError, IdeviceHandle, ffi_err, provider::IdeviceProviderHandle, run_sync,
+@@ -360,3 +360,94 @@ pub unsafe extern "C" fn springboard_services_free(handle: *mut SpringBoardServi
+         let _ = unsafe { Box::from_raw(handle) };
+     }
+ }
++
++/// Reads the layout of the Home Screen
++///
++/// # Arguments
++/// * `client` - A valid SpringBoardServicesClient handle
++/// * `format_version` - The layout format to ask for, such as "2", or null
++/// * `icon_state` - On success, set to the layout. Free it with `plist_free`
++///
++/// # Returns
++/// An IdeviceFfiError on error, null on success
++///
++/// # Safety
++/// `client` must be a valid pointer to a handle allocated by this library
++/// `format_version` must be a null-terminated string or null
++/// `icon_state` must be a valid, non-null pointer
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn springboard_services_get_icon_state(
++    client: *mut SpringBoardServicesClientHandle,
++    format_version: *const c_char,
++    icon_state: *mut plist_t,
++) -> *mut IdeviceFfiError {
++    if client.is_null() || icon_state.is_null() {
++        return ffi_err!(IdeviceError::FfiInvalidArg);
++    }
++    let format_version = match unsafe { optional_string(format_version) } {
++        Ok(version) => version,
++        Err(e) => return ffi_err!(e),
++    };
++
++    let client = unsafe { &mut (*client).0 };
++    let res = run_sync(async move { client.get_icon_state(format_version.as_deref()).await });
++    match res {
++        Ok(state) => {
++            unsafe { *icon_state = PlistWrapper::new_node(state).into_ptr() };
++            null_mut()
++        }
++        Err(e) => ffi_err!(e),
++    }
++}
++
++/// Replaces the layout of the Home Screen. The device doesn't answer, so read the layout
++/// back afterwards to know what it did with it.
++///
++/// # Arguments
++/// * `client` - A valid SpringBoardServicesClient handle
++/// * `icon_state` - A layout from `springboard_services_get_icon_state`. It isn't consumed
++/// * `format_version` - The format the layout was read in, or null
++///
++/// # Returns
++/// An IdeviceFfiError on error, null on success
++///
++/// # Safety
++/// `client` must be a valid pointer to a handle allocated by this library
++/// `icon_state` must be a valid plist node
++/// `format_version` must be a null-terminated string or null
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn springboard_services_set_icon_state(
++    client: *mut SpringBoardServicesClientHandle,
++    icon_state: plist_t,
++    format_version: *const c_char,
++) -> *mut IdeviceFfiError {
++    if client.is_null() || icon_state.is_null() {
++        return ffi_err!(IdeviceError::FfiInvalidArg);
++    }
++    let format_version = match unsafe { optional_string(format_version) } {
++        Ok(version) => version,
++        Err(e) => return ffi_err!(e),
++    };
++    let state = unsafe { &mut *icon_state }.borrow_self().clone();
++
++    let client = unsafe { &mut (*client).0 };
++    let res = run_sync(async move {
++        client
++            .set_icon_state_with_version(state, format_version.as_deref())
++            .await
++    });
++    match res {
++        Ok(()) => null_mut(),
++        Err(e) => ffi_err!(e),
++    }
++}
++
++unsafe fn optional_string(text: *const c_char) -> Result<Option<String>, IdeviceError> {
++    if text.is_null() {
++        return Ok(None);
++    }
++    match unsafe { CStr::from_ptr(text) }.to_str() {
++        Ok(text) => Ok(Some(text.to_owned())),
++        Err(_) => Err(IdeviceError::FfiInvalidString),
++    }
++}
+diff --git a/idevice/src/services/dvt/sysmontap.rs b/idevice/src/services/dvt/sysmontap.rs
+index 326bf0a..70bb415 100644
+--- a/idevice/src/services/dvt/sysmontap.rs
++++ b/idevice/src/services/dvt/sysmontap.rs
+@@ -115,7 +115,7 @@ impl<'a, R: ReadWrite> SysmontapClient<'a, R> {
+     }
+ 
+     /// Reads the next sysmontap data row.
+-    /// The device pushes arrays of row dicts; we iterate until we find one with data.
++    /// The device pushes arrays of row dicts; rows of one message are merged.
+     pub async fn next_sample(&mut self) -> Result<SysmontapSample, IdeviceError> {
+         loop {
+             let msg = self.channel.read_message().await?;
+@@ -128,14 +128,23 @@ impl<'a, R: ReadWrite> SysmontapClient<'a, R> {
+                 _ => continue,
+             };
+ 
+-            for row in rows {
+-                if let Some(dict) = row.into_dictionary()
+-                    && (dict.contains_key("Processes")
+-                        || dict.contains_key("System")
+-                        || dict.contains_key("SystemCPUUsage"))
+-                {
+-                    return Ok(parse_sample_dict(dict));
+-                }
++            // One message carries the system row and the process row, so they belong in one sample.
++            let mut sample = SysmontapSample {
++                processes: None,
++                system: None,
++                system_cpu_usage: None,
++            };
++            for dict in rows.into_iter().filter_map(Value::into_dictionary) {
++                let row = parse_sample_dict(dict);
++                sample.processes = sample.processes.or(row.processes);
++                sample.system = sample.system.or(row.system);
++                sample.system_cpu_usage = sample.system_cpu_usage.or(row.system_cpu_usage);
++            }
++            if sample.processes.is_some()
++                || sample.system.is_some()
++                || sample.system_cpu_usage.is_some()
++            {
++                return Ok(sample);
+             }
+         }
+     }
+diff --git a/idevice/src/services/os_trace_relay.rs b/idevice/src/services/os_trace_relay.rs
+index 482a3bf..da4345f 100644
+--- a/idevice/src/services/os_trace_relay.rs
++++ b/idevice/src/services/os_trace_relay.rs
+@@ -254,8 +254,8 @@ impl OsTraceRelayReceiver {
+         let packet = &packet[42..];
+ 
+         // Parse timestamp (seconds + microseconds)
+-        let seconds = u32::from_le_bytes([packet[0], packet[1], packet[2], packet[3]]);
+-        let packet = &packet[8..]; // skip 4 bytes padding after seconds
++        let seconds = read_u64(packet, 0);
++        let packet = &packet[8..];
+         let microseconds = u32::from_le_bytes([packet[0], packet[1], packet[2], packet[3]]);
+         let packet = &packet[4..];
+ 
+@@ -264,7 +264,8 @@ impl OsTraceRelayReceiver {
+ 
+         // Parse log level
+         let log_level = packet[0];
+-        let log_level: LogLevel = log_level.try_into()?;
++        // A level that isn't known yet is no reason to stop reading.
++        let log_level: LogLevel = log_level.try_into().unwrap_or(LogLevel::Notice);
+         let packet = &packet[1..];
+ 
+         // The next 38 bytes hold the raw mach timestamp at +4, the emitting
+@@ -296,56 +297,25 @@ impl OsTraceRelayReceiver {
+         // Skip 4 bytes
+         let packet = &packet[4..];
+ 
+-        // Parse filename (null-terminated string)
+-        let filename_end =
+-            packet
+-                .iter()
+-                .position(|&b| b == 0)
+-                .ok_or(IdeviceError::UnexpectedResponse(
+-                    "filename not null-terminated in log packet".into(),
+-                ))?;
+-        let filename = String::from_utf8_lossy(&packet[..filename_end]).into_owned();
+-        let packet = &packet[filename_end + 1..];
+-
+-        // Parse image name
+-        let image_name_bytes = &packet[..image_name_size];
+-        let image_name =
+-            String::from_utf8_lossy(&image_name_bytes[..image_name_bytes.len() - 1]).into_owned();
+-        let packet = &packet[image_name_size..];
+-
+-        // Parse message
+-        let message_bytes = &packet[..message_size];
+-        let message =
+-            String::from_utf8_lossy(&message_bytes[..message_bytes.len() - 1]).into_owned();
+-        let packet = &packet[message_size..];
+-
+-        // Parse label if subsystem and category exist
+-        let label = if subsystem_size > 0 && category_size > 0 && !packet.is_empty() {
+-            let subsystem_bytes = &packet[..subsystem_size];
+-            let subsystem =
+-                String::from_utf8_lossy(&subsystem_bytes[..subsystem_bytes.len() - 1]).into_owned();
+-            let packet = &packet[subsystem_size..];
+-
+-            let category_bytes = &packet[..category_size];
+-            let category =
+-                String::from_utf8_lossy(&category_bytes[..category_bytes.len() - 1]).into_owned();
+-
+-            Some(SyslogLabel {
+-                subsystem,
+-                category,
+-            })
+-        } else {
+-            None
+-        };
++        // Everything from here on has a size that comes from the device, so nothing may run past the end.
++        let filename_end = packet.iter().position(|&b| b == 0);
++        let mut rest = packet;
++        let filename = take_text(&mut rest, filename_end.map_or(packet.len(), |end| end + 1));
++        let image_name = take_text(&mut rest, image_name_size);
++        let message = take_text(&mut rest, message_size);
++        let subsystem = take_text(&mut rest, subsystem_size);
++        let category = take_text(&mut rest, category_size);
++        let label = (!subsystem.is_empty()).then_some(SyslogLabel {
++            subsystem,
++            category,
++        });
+ 
+-        let timestamp = match DateTime::from_timestamp(seconds as i64, microseconds) {
+-            Some(t) => t.naive_local(),
+-            None => {
+-                return Err(IdeviceError::UnexpectedResponse(
+-                    "invalid timestamp in log packet".into(),
+-                ));
+-            }
+-        };
++        let timestamp = match (i64::try_from(seconds), microseconds) {
++            (Ok(seconds), 0..=999_999) => DateTime::from_timestamp(seconds, microseconds * 1_000),
++            _ => None,
++        }
++        .ok_or_else(|| IdeviceError::UnexpectedResponse("invalid timestamp in log packet".into()))?
++        .naive_utc();
+ 
+         Ok(OsTraceLog {
+             pid,
+@@ -408,6 +378,13 @@ fn read_u64(buf: &[u8], offset: usize) -> u64 {
+     u64::from_le_bytes(b)
+ }
+ 
++/// Takes a null-terminated text of `size` bytes off the front of `packet`.
++fn take_text(packet: &mut &[u8], size: usize) -> String {
++    let (text, rest) = packet.split_at(size.min(packet.len()));
++    *packet = rest;
++    String::from_utf8_lossy(text.strip_suffix(b"\0").unwrap_or(text)).into_owned()
++}
++
+ /// Reads a 16-byte UUID at `offset` within `buf`, which the caller has already
+ /// length-checked against [`ENTRY_HEADER_LEN`].
+ fn read_uuid(buf: &[u8], offset: usize) -> uuid::Uuid {
+diff --git a/idevice/src/services/pcapd.rs b/idevice/src/services/pcapd.rs
+index 603c1f8..d809464 100644
+--- a/idevice/src/services/pcapd.rs
++++ b/idevice/src/services/pcapd.rs
+@@ -219,7 +219,8 @@ impl<'a> ByteReader<'a> {
+     fn read_cstr(&mut self, len: usize) -> Result<String, IdeviceError> {
+         let buffer = self.read_exact(len)?;
+         let end = buffer.iter().position(|&b| b == 0).unwrap_or(len);
+-        String::from_utf8(buffer[..end].to_vec()).map_err(IdeviceError::Utf8)
++        // iOS cuts long process names off, sometimes in the middle of a letter.
++        Ok(String::from_utf8_lossy(&buffer[..end]).into_owned())
+     }
+ }
+ 

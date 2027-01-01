@@ -1,0 +1,4 @@
+module fakephone [system] {
+  header "fakephone.h"
+  export *
+}

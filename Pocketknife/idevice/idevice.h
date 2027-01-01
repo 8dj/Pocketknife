@@ -4418,7 +4418,7 @@ struct IdeviceFfiError *screenshot_client_new(struct RemoteServerHandle *server,
 /**
  * Frees a [`ScreenshotClientHandle`].
  *
- * This releases all memory associated with the handle.
+ * This releases all memory associated with the handle.  
  * After calling this function, the handle pointer must not be used again.
  *
  * # Arguments
@@ -5540,12 +5540,12 @@ struct IdeviceFfiError *installcoordination_proxy_query_app_path(struct Installc
 void installcoordination_proxy_client_free(struct InstallcoordinationProxyHandle *handle);
 
 /**
- * Connects to the Location Simulation service using a provider
+ * Connects to the Location Simulation service using a provider  
  * This is the location_simulation api for iOS 16 and below
  * You must have a developer disk image mounted to use this API
  *
- * # Safety
- * `provider` must be valid; `client` must be a non-null pointer to store the handle.
+ * # Safety  
+ * `provider` must be valid; `client` must be a non-null pointer to store the handle.  
  */
 struct IdeviceFfiError *lockdown_location_simulation_connect(struct IdeviceProviderHandle *provider,
                                                              struct LocationSimulationServiceHandle **handle);
@@ -5586,10 +5586,10 @@ struct IdeviceFfiError *lockdown_location_simulation_set(struct LocationSimulati
 struct IdeviceFfiError *lockdown_location_simulation_clear(struct LocationSimulationServiceHandle *handle);
 
 /**
- * Frees a LocationSimulationService handle
- *
- * # Safety
- * `handle` must be a pointer returned by `lockdown_location_simulation_connect`.
+ * Frees a LocationSimulationService handle  
+ *  
+ * # Safety  
+ * `handle` must be a pointer returned by `lockdown_location_simulation_connect`.  
  */
 void lockdown_location_simulation_free(struct LocationSimulationServiceHandle *handle);
 
@@ -5748,22 +5748,22 @@ struct IdeviceFfiError *lockdownd_get_value(struct LockdowndClientHandle *client
 struct IdeviceFfiError *lockdownd_enter_recovery(struct LockdowndClientHandle *client);
 
 /**
- * Sets a value in lockdownd
- *
- * # Arguments
- * * `client` - A valid LockdowndClient handle
- * * `key` - The key to set (null-terminated string)
- * * `value` - The value to set as a plist
- * * `domain` - The domain to set in (null-terminated string, optional)
- *
- * # Returns
- * An IdeviceFfiError on error, null on success
- *
- * # Safety
- * `client` must be a valid pointer to a handle allocated by this library
- * `key` must be a valid null-terminated string
- * `value` must be a valid plist
- * `domain` must be a valid null-terminated string or NULL
+ * Sets a value in lockdownd  
+ *  
+ * # Arguments  
+ * * `client` - A valid LockdowndClient handle  
+ * * `key` - The key to set (null-terminated string)  
+ * * `value` - The value to set as a plist  
+ * * `domain` - The domain to set in (null-terminated string, optional)  
+ *  
+ * # Returns  
+ * An IdeviceFfiError on error, null on success  
+ *  
+ * # Safety  
+ * `client` must be a valid pointer to a handle allocated by this library  
+ * `key` must be a valid null-terminated string  
+ * `value` must be a valid plist  
+ * `domain` must be a valid null-terminated string or NULL  
  */
 struct IdeviceFfiError *lockdownd_set_value(struct LockdowndClientHandle *client,
                                             const char *key,
@@ -8702,6 +8702,47 @@ struct IdeviceFfiError *springboard_services_get_homescreen_icon_metrics(struct 
  * or NULL (in which case this function does nothing)
  */
 void springboard_services_free(struct SpringBoardServicesClientHandle *handle);
+
+/**
+ * Reads the layout of the Home Screen
+ *
+ * # Arguments
+ * * `client` - A valid SpringBoardServicesClient handle
+ * * `format_version` - The layout format to ask for, such as "2", or null
+ * * `icon_state` - On success, set to the layout. Free it with `plist_free`
+ *
+ * # Returns
+ * An IdeviceFfiError on error, null on success
+ *
+ * # Safety
+ * `client` must be a valid pointer to a handle allocated by this library
+ * `format_version` must be a null-terminated string or null
+ * `icon_state` must be a valid, non-null pointer
+ */
+struct IdeviceFfiError *springboard_services_get_icon_state(struct SpringBoardServicesClientHandle *client,
+                                                            const char *format_version,
+                                                            plist_t *icon_state);
+
+/**
+ * Replaces the layout of the Home Screen. The device doesn't answer, so read the layout
+ * back afterwards to know what it did with it.
+ *
+ * # Arguments
+ * * `client` - A valid SpringBoardServicesClient handle
+ * * `icon_state` - A layout from `springboard_services_get_icon_state`. It isn't consumed
+ * * `format_version` - The format the layout was read in, or null
+ *
+ * # Returns
+ * An IdeviceFfiError on error, null on success
+ *
+ * # Safety
+ * `client` must be a valid pointer to a handle allocated by this library
+ * `icon_state` must be a valid plist node
+ * `format_version` must be a null-terminated string or null
+ */
+struct IdeviceFfiError *springboard_services_set_icon_state(struct SpringBoardServicesClientHandle *client,
+                                                            plist_t icon_state,
+                                                            const char *format_version);
 
 /**
  * Automatically creates and connects to syslog relay, returning a client handle

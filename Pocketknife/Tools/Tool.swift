@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// Everything on the Tools page besides Location, which has a card of its own.
+enum Tool: String, CaseIterable, Identifiable {
+    case battery, performance, console, diagnostics
+    case traffic
+    case icons
+
+    enum Group: String, CaseIterable, Identifiable {
+        case device = "Device"
+        case network = "Network"
+        case media = "Media"
+
+        var id: String { rawValue }
+        var tools: [Tool] { Tool.allCases.filter { $0.group == self } }
+    }
+
+    var id: String { rawValue }
+
+    var group: Group {
+        switch self {
+        case .battery, .performance, .console, .diagnostics: return .device
+        case .traffic: return .network
+        case .icons: return .media
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .battery: return "Battery"
+        case .performance: return "Performance"
+        case .console: return "Console"
+        case .diagnostics: return "Diagnostics"
+        case .traffic: return "App traffic"
+        case .icons: return "Icon saver"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .battery: return "battery.100percent.bolt"
+        case .performance: return "waveform.path.ecg"
+        case .console: return "terminal"
+        case .diagnostics: return "gauge.with.dots.needle.67percent"
+        case .traffic: return "arrow.up.arrow.down"
+        case .icons: return "square.grid.2x2"
+        }
+    }
+
+    @ViewBuilder
+    var page: some View {
+        switch self {
+        case .battery: BatteryView()
+        case .performance: PerformanceView()
+        case .console: ConsoleView()
+        case .diagnostics: DiagnosticsView()
+        case .traffic: TrafficView()
+        case .icons: IconsView()
+        }
+    }
+}
+
+/// The tools in their groups, three next to each other.
+struct ToolGrid: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Tool.Group.allCases) { group in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(group.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.secondary)
+                        .padding(.leading, 6)
+                        .accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: columns, spacing: 10) {
+                        ForEach(group.tools) { tool in
+                            NavigationLink { tool.page } label: { ToolTile(tool: tool) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: textSize.isAccessibilitySize ? 2 : 3)
+    }
+}
+
+private struct ToolTile: View {
+    let tool: Tool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ToolIcon(symbol: tool.symbol, size: 46)
+            Text(tool.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, minHeight: 100)
+        .card(cornerRadius: 24)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

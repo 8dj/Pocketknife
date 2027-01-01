@@ -47,6 +47,8 @@
 	<string>Pocketknife connects to this iPhone’s own developer services to change its location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shows where you are on the map, and keeps a fake location running in the background.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saves app icons, clean copies and downloads to your photos.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

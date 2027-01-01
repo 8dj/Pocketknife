@@ -5,3 +5,5 @@ DerivedData/
 *.ipa
 Payload/
 xcuserdata/
+Pocketknife/idevice/libidevice_ffi.a
+Tests/FakePhone/target/

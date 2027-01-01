@@ -11,6 +11,9 @@ enum Theme {
     static let fill = color(light: 0x5B4BC4, dark: 0x6B5AD8)
     static let accent = color(light: 0x4A3BB0, dark: 0xB8ACFF)
     static let good = color(light: 0x1F7A45, dark: 0x2C8F55)
+    static let bad = color(light: 0xB42318, dark: 0xD9483B)
+    /// For text and symbols that warn. Orange on white is too pale to read.
+    static let warning = color(light: 0xB45309, dark: 0xF0A04B)
     static let line = color(light: 0xE8E6EE, dark: 0x2F2B3D)
     static let chip = color(light: 0xE3E1EA, dark: 0x2A2637)
     static let glassButton = Color(uiColor: UIColor { traits in

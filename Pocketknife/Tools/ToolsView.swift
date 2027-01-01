@@ -18,6 +18,7 @@ struct ToolsView: View {
                 .padding(.leading, 4)
 
                 LocationCard()
+                ToolGrid()
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -169,13 +170,14 @@ private struct LocationCard: View {
 /// The colored square every tool gets, each with its own symbol.
 struct ToolIcon: View {
     let symbol: String
+    var size: CGFloat = 52
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.title2.weight(.semibold))
+            .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 52, height: 52)
-            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(width: size, height: size)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: size * 0.31, style: .continuous))
             .accessibilityHidden(true)
     }
 }

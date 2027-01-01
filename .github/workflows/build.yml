@@ -15,6 +15,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The code that talks to the iPhone, against a made-up one. Needs no Mac.
+  device:
+    name: Device tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/idevice
+            Tests/FakePhone/target
+          key: device-${{ hashFiles('Library/**', 'Tests/FakePhone/Cargo.toml', 'Tests/FakePhone/src/**') }}
+      - name: Build the library and the fake iPhone
+        run: Library/build.sh linux
+      - name: Run the tests
+        # Root is for the virtual network between the two.
+        run: sudo env "PATH=$PATH" Tests/Device/run.sh
+
   ipa:
     name: IPA
     # When no Apple Silicon Mac is free for hours, set the repository variable MAC_RUNNER to
@@ -23,6 +42,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Look for the library from an earlier build
+        id: library
+        uses: actions/cache@v4
+        with:
+          path: Pocketknife/idevice/libidevice_ffi.a
+          key: library-ios-${{ hashFiles('Library/**') }}
+      - name: Build the library
+        if: steps.library.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: Library/build.sh ios
       - name: Create the Xcode project
         run: |
           curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip

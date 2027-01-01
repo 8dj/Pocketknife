@@ -1,0 +1,16 @@
+# Lets the app's device code run on Linux against phone.py. Library/build.sh puts the idevice source in build/.
+[package]
+name = "fakephone"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+idevice = { path = "../../build/idevice/idevice", default-features = false }
+idevice-ffi = { path = "../../build/idevice/ffi" }
+libc = "0.2"
+tokio = { version = "1", features = ["full"] }
+
+[workspace]

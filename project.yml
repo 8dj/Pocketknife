@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.2"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "4"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
 
@@ -35,7 +35,7 @@ targets:
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Pocketknife/idevice
         "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/Pocketknife/idevice
         "OTHER_LDFLAGS[sdk=iphoneos*]": $(inherited) -lidevice_ffi
-        # The library only exists for real iPhones. In the Simulator the screens work and connecting doesn't.
+        # Library/build.sh makes the library, only for real iPhones. The Simulator works with made-up readings.
         "OTHER_LDFLAGS[sdk=iphonesimulator*]": $(inherited) -Xlinker -undefined -Xlinker dynamic_lookup
 
   # The pairing code in the Dynamic Island and on the Lock Screen.

@@ -30,6 +30,12 @@ final class Connection: ObservableObject {
     /// Checks everything again. Safe to call often: a check that is running is reused.
     @discardableResult
     func check() -> Task<Void, Never> {
+        #if targetEnvironment(simulator)
+        if SimulatedPhone.isOn {
+            (isPaired, isVPNOn, state) = (true, true, .ready)
+            return Task {}
+        }
+        #endif
         isPaired = PairingFile.exists
         if let attempt { return attempt }
         let seesVPN = DeviceInfo.isVPNOn

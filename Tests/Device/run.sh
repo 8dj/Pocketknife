@@ -1,0 +1,14 @@
+#!/bin/bash
+# Runs the device tests on Linux, as root. FAKEPHONE is where libfakephone.a was built.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+OUT=${OUT:-build/device-tests}
+mkdir -p "$OUT"
+"${SWIFTC:-swiftc}" -g ${SANITIZE:+-sanitize=$SANITIZE} -o "$OUT/run" \
+  -I Tests/Device/fakephone -I Pocketknife/idevice \
+  Tests/Device/*.swift \
+  Pocketknife/Device/{Plist,Tunnel+Services,LiveFeed,InstalledApp,Permission,IconFeed}.swift Pocketknife/Connection/LinkError.swift \
+  Pocketknife/Tools/Battery/Battery{Reading,Feed}.swift Pocketknife/Tools/Performance/ProcessLoad.swift \
+  Pocketknife/Tools/Console/{LogLine,LogBook}.swift Pocketknife/Tools/Traffic/{TrafficLedger,TrafficFeed,Trackers}.swift \
+  -L "${FAKEPHONE:-Tests/FakePhone/target/release}" -lfakephone -lm -lpthread -ldl
+"$OUT/run" "$@"

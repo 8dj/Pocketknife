@@ -5,6 +5,10 @@ import idevice
 struct LinkError: LocalizedError {
     enum Step {
         case pairingFile, address, tunnel, developerServices, location, developerImage
+        /// The connection works, but nothing came back over it.
+        case silence
+        /// Any other service, with what it was asked to do: "read the battery".
+        case service(String)
     }
 
     let step: Step
@@ -41,6 +45,10 @@ struct LinkError: LocalizedError {
             return "Your iPhone didn’t accept the location. Try again."
         case .developerImage:
             return "Couldn’t set up Apple’s developer files. Check that you’re online and that Developer Mode is on."
+        case .silence:
+            return "Your iPhone didn’t answer. Unlock it, turn LocalDevVPN off and on, then try again."
+        case .service(let task):
+            return "Your iPhone didn’t let Pocketknife \(task). Unlock it and try again."
         }
     }
 }
