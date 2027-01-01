@@ -10,6 +10,7 @@ final class SaverTests: XCTestCase {
         XCTAssertEqual(site("https://www.tiktok.com/@someone/video/7300000000000000000"), .tiktok)
         XCTAssertEqual(site("youtu.be/jNQXAC9IVRw"), .youtube)
         XCTAssertEqual(site("(https://example.com/a.mp4)"), .web)
+        XCTAssertEqual(MediaLink(in: "HTTP://example.com:8080/a.mp4?x=1")?.url.absoluteString, "https://example.com:8080/a.mp4?x=1")
         XCTAssertEqual(site("https://tiktok.com.example.org/x"), .web, "Another site that only starts like TikTok")
         XCTAssertEqual(site("https://nottiktok.com/x"), .web)
         for text in ["", "hello", "someone@example.com/x", "http://", "https://localhost/x", "file:///etc/passwd", "https://user@instagram.com/p/x", "javascript:alert(1)"] {
@@ -138,7 +139,7 @@ final class SaverTests: XCTestCase {
 
         XCTAssertEqual(try address("<video class=x\n src='../clip.mp4' controls>"), "https://news.example.com/clip.mp4")
         XCTAssertEqual(try address(#"<script type="application/ld+json">{"contentUrl": "https:\/\/cdn.example.com\/a.mp4"}</script>"#), "https://cdn.example.com/a.mp4")
-        XCTAssertEqual(try address("<p>nothing</p>", playing: ["https://cdn.example.com/now.mp4"]), "https://cdn.example.com/now.mp4")
+        XCTAssertEqual(try address("<p>nothing</p>", playing: ["http://cdn.example.com/now.mp4"]), "https://cdn.example.com/now.mp4")
         XCTAssertEqual(try address(#"<meta property="og:image" content="/cover.jpg">"#), "https://news.example.com/cover.jpg", "A picture is better than nothing")
         XCTAssertEqual(try address(#"<meta property="og:video" content="https://example.com/player.html"><meta property="og:video:type" content="text/html"><source src="a.mp4">"#), "https://news.example.com/story/a.mp4", "A page with a player isn’t a video")
         XCTAssertThrowsError(try address("<video src='stream.m3u8'>")) { XCTAssertEqual($0 as? SaverError, .inPieces) }

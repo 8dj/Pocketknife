@@ -78,7 +78,7 @@ struct Loose {
 
     var url: URL? {
         guard let text, let url = URL(string: text.hasPrefix("//") ? "https:\(text)" : text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-        return url
+        return url.secure
     }
 }
 
@@ -238,7 +238,7 @@ enum WebPageMedia {
 
     private static func link(_ text: String, on page: URL) -> URL? {
         guard let url = URL(string: text, relativeTo: page)?.absoluteURL, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-        return url
+        return url.secure
     }
 
     static func metaTags(in html: String) -> [String: String] {

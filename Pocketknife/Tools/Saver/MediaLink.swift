@@ -16,7 +16,7 @@ struct MediaLink: Equatable {
         let found = words.first { $0.lowercased().hasPrefix("http://") || $0.lowercased().hasPrefix("https://") }
             ?? words.first { $0.contains(".") && $0.contains("/") && !$0.contains("@") }.map { "https://\($0)" }
         guard let found, let url = URL(string: found), let host = url.host?.lowercased(), host.contains("."), url.user == nil else { return nil }
-        self.url = url
+        self.url = url.secure
         site = Self.site(of: host)
     }
 
@@ -53,4 +53,13 @@ struct MediaLink: Equatable {
 
     /// The name in "instagram.com/stories/name/…".
     var storyOwner: String? { site == .instagram && path.count > 1 && path[0] == "stories" && path[1] != "highlights" ? path[1] : nil }
+}
+
+extension URL {
+    /// iOS doesn't load anything over plain "http", and nearly every site has both.
+    var secure: URL {
+        guard scheme?.lowercased() == "http", var parts = URLComponents(url: self, resolvingAgainstBaseURL: true) else { return self }
+        parts.scheme = "https"
+        return parts.url ?? self
+    }
 }
