@@ -100,3 +100,5 @@ schemes:
         Pocketknife: all
     test:
       targets: [LogicTests, AppTests, ScreenTests]
+      # Xcode films every screen test otherwise, which the build machines are too slow for.
+      captureScreenshotsAutomatically: false
