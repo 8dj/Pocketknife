@@ -139,7 +139,7 @@ final class ToolScreenTests: XCTestCase {
         func save(_ link: String) {
             XCTAssertTrue(field.waitForExistence(timeout: 10))
             field.tap()
-            if let old = field.value as? String, old != "Paste a link" { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+            if app.buttons["Clear the link"].exists { app.buttons["Clear the link"].tap() }
             field.typeText(link + "\n")
         }
         save("hello")

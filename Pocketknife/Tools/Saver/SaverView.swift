@@ -60,6 +60,11 @@ struct SaverView: View {
                 .buttonBorderShape(.capsule)
                 .tint(Theme.fill)
             } else {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary).frame(width: 32, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear the link")
                 Button("Save", action: go).buttonStyle(PillButtonStyle()).disabled(model.isBusy)
             }
         }
