@@ -17,8 +17,10 @@ final class CaptureTests: XCTestCase {
         var last = CaptureState()
         for try await state in CaptureFeed.states(writingTo: file, mine: ["192.168.1.24"]) {
             last = state
-            if state.packets > 12 { break }
+            // Some more arrive that no state tells about anymore.
+            if state.packets > 12 { try await Task.sleep(nanoseconds: 200_000_000); break }
         }
+        for _ in 0..<60 where Tunnel.alive > 0 { Thread.sleep(forTimeInterval: 0.05) }
         XCTAssertEqual(last.rows.map(\.id), ["MobileSafari 1.1.1.1 443 TLS", "Kite 93.184.216.34 443 TLS"])
         XCTAssertEqual(last.bytes, last.rows.reduce(0) { $0 + $1.bytes })
 
@@ -34,7 +36,7 @@ final class CaptureTests: XCTestCase {
             at += 16 + length
         }
         XCTAssertEqual(at, data.count, "The file ends in the middle of a packet")
-        XCTAssertGreaterThanOrEqual(sizes.count, last.packets)
+        XCTAssertGreaterThan(sizes.count, last.packets, "The newest packets never got to the file")
         XCTAssertEqual(Array(sizes.prefix(2)), [80, 440])
     }
 

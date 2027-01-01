@@ -24,6 +24,8 @@ enum CaptureFeed {
             try tunnel.with(step, open: pcapd_connect_rsd, close: pcapd_client_free) { client in
                 output.send(CaptureState())
                 var ledger = CaptureLedger(mine: mine), waiting: [UInt8] = [], written: UInt64 = 0, last = Date.distantPast
+                // The newest packets are still on their way to the file when somebody taps Stop.
+                defer { try? handle.write(contentsOf: waiting) }
                 while output.isOpen {
                     var next: UnsafeMutablePointer<DevicePacketHandle>?
                     try LinkError.check(step, pcapd_next_packet(client, &next))
