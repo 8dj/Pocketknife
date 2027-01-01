@@ -59,12 +59,20 @@
 		<string>_matter._tcp</string>
 		<string>_http._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Phone checkup shows what each camera sees. Nothing is saved.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Opens your vault, and checks that Face ID works in Phone checkup.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Lets Pocketknife use this iPhone’s own developer services, and find the devices on your Wi-Fi.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shows where you are on the map, and keeps a fake location running in the background.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Phone checkup listens to each microphone. Nothing is kept.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Saves app icons, clean copies and downloads to your photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Deletes the originals of photos you moved into your vault, if you want that.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

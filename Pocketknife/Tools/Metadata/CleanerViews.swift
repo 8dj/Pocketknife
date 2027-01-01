@@ -1,5 +1,4 @@
 import PhotosUI
-import QuickLookThumbnailing
 import SwiftUI
 
 /// Photos and videos from the library, without what the camera wrote into them.
@@ -70,7 +69,7 @@ struct PhotoCleanerView: View {
             model.problem = "iOS didn’t hand over the photos. Photos that are only in iCloud need an internet connection."
             return
         }
-        preview = await Self.thumbnail(of: urls[0])
+        preview = await Thumbnail.image(of: urls[0], size: CGSize(width: 640, height: 420))
         await model.open(urls)
     }
 
@@ -82,11 +81,6 @@ struct PhotoCleanerView: View {
                 try await PhotoSaver.save(pictures: [Data(contentsOf: copy)])
             }
         }
-    }
-
-    private static func thumbnail(of url: URL) async -> UIImage? {
-        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 640, height: 420), scale: 2, representationTypes: .thumbnail)
-        return try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).uiImage
     }
 }
 

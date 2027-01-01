@@ -76,10 +76,14 @@ final class ToolScreenTests: XCTestCase {
             XCTAssertTrue(app.buttons["Save 2 icons"].waitForExistence(timeout: 5))
             app.buttons["Orbit"].tap()
             app.buttons["Save 1 icon"].tap()
-            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-            let allow = springboard.buttons["Allow"]
-            if allow.waitForExistence(timeout: 15) { allow.tap() }
-            XCTAssertTrue(app.buttons["Saved to Photos"].waitForExistence(timeout: 30))
+            // It only says so for four seconds, and the question about Photos may come first or not at all.
+            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+            var isSaved = false
+            for _ in 0..<40 where !isSaved {
+                if allow.exists { allow.tap() }
+                isSaved = app.buttons["Saved to Photos"].waitForExistence(timeout: 1)
+            }
+            XCTAssertTrue(isSaved)
         }
     }
 
@@ -128,6 +132,101 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testVault() {
+        start()
+        openTile("Vault")
+        let password = "open sesame"
+        // The build may try this a second time, and then there is a vault already.
+        if !wait(for: "Locked") {
+            app.secureTextFields["New password"].tap()
+            app.secureTextFields["New password"].typeText(password)
+            XCTAssertFalse(app.buttons["Create the vault"].isEnabled)
+            app.secureTextFields["The same one again"].tap()
+            app.secureTextFields["The same one again"].typeText(password + "\n")
+            app.buttons["Create the vault"].tap()
+            XCTAssertTrue(wait(for: "Nothing in here yet"))
+            keep("Vault, empty")
+            addAPhotoToTheVault()
+            app.buttons["Lock"].tap()
+            XCTAssertTrue(wait(for: "Locked"))
+        }
+        let usePassword = app.buttons["Use the password"]
+        if usePassword.waitForExistence(timeout: 3) { usePassword.tap() }
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText("wrong\n")
+        XCTAssertTrue(wait(for: "That isn’t the password"))
+        keep("Vault, locked")
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText(XCUIKeyboardKey.delete.rawValue)
+        app.secureTextFields["Password"].typeText(password + "\n")
+        XCTAssertTrue(wait(for: "1 item"), "The photo isn’t in the vault any more")
+        // Leaving the app locks it.
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        XCTAssertTrue(wait(for: "Locked"))
+        XCTAssertFalse(has("1 item"))
+    }
+
+    private func addAPhotoToTheVault() {
+        app.buttons["Add photos or files"].tap()
+        app.buttons["Photos and videos"].tap()
+        let photo = app.scrollViews.otherElements.images.firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 20), "No photos to pick")
+        photo.tap()
+        if app.buttons["Add"].waitForExistence(timeout: 5) { app.buttons["Add"].tap() }
+        XCTAssertTrue(wait(for: "Delete the original from Photos?"), "Nobody asked about the original")
+        app.buttons["Keep them"].tap()
+        XCTAssertTrue(wait(for: "1 item"))
+        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'IMG_'")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 5), "No tile for the photo")
+        keep("Vault")
+        tile.tap()
+        let done = app.buttons["Done"].exists ? app.buttons["Done"] : app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "It didn’t open")
+        keep("Vault, looking at a photo")
+        done.tap()
+        XCTAssertTrue(wait(for: "1 item"))
+    }
+
+    func testPhoneCheckup() {
+        start()
+        openTile("Phone checkup")
+        app.buttons["Start over"].tapIfThere()
+        app.buttons["Start over"].tapIfThere()
+        app.buttons["Start"].tap()
+        app.buttons["Start"].tap()
+        for color in ["White", "Red", "Green", "Blue", "Black"] {
+            let fill = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", color)).firstMatch
+            XCTAssertTrue(fill.waitForExistence(timeout: 5), "No \(color)")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        app.buttons["Yes, all even"].tap()
+        XCTAssertTrue(wait(for: "1 good so far"))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Touch'")).firstMatch.tap()
+        XCTAssertTrue(wait(for: "72 left"))
+        for row in 0..<12 {
+            let y = (Double(row) + 0.5) / 12
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: y)).press(forDuration: 0.01, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: y)))
+        }
+        XCTAssertTrue(wait(for: "2 good so far"), "Rubbing over every square wasn’t enough")
+        app.buttons["Continue"].tap()
+        app.buttons["Yes, clearly"].tap()
+        app.buttons["No, or only faintly"].tap()
+        XCTAssertTrue(wait(for: "2 good, 1 problem"))
+        XCTAssertTrue(has("The ear speaker is quiet or silent. 9 tests left."))
+        keep("Phone checkup")
+        // None of these sensors is in a simulator. Their pages still have to open, and close without a result.
+        for test in ["Cameras", "Flash", "Vibration", "Motion", "Compass", "Buttons", "GPS"] {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", test)).firstMatch.tap()
+            XCTAssertTrue(app.buttons["Stop the test"].waitForExistence(timeout: 10), test)
+            XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].tapIfThere()
+            keep(test)
+            app.buttons["Stop the test"].tap()
+        }
+        XCTAssertTrue(wait(for: "2 good, 1 problem"))
+    }
+
     func testAProblemCanBeRetried() {
         app.launchArguments = ["-setupFinished", "YES", "-locationMapShown", "NO"]
         app.launch()
@@ -142,12 +241,24 @@ final class ToolScreenTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private func start() {
+        app.launchArguments = ["-setupFinished", "YES", "-simulatedPhone", "YES", "-locationMapShown", "NO"]
+        app.launch()
+        answerLocation()
+    }
+
+    private func keep(_ name: String) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+        print("SCREEN light-\(name)\n\(app.debugDescription)\nEND OF SCREEN")
+    }
+
     private func open(_ tile: String, title: String? = nil, _ use: () -> Void) {
         for (appearance, look) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
             XCUIDevice.shared.appearance = appearance
-            app.launchArguments = ["-setupFinished", "YES", "-simulatedPhone", "YES", "-locationMapShown", "NO"]
-            app.launch()
-            answerLocation()
+            start()
             openTile(tile)
             XCTAssertTrue(app.staticTexts[title ?? tile].waitForExistence(timeout: 10))
             use()
@@ -179,4 +290,8 @@ final class ToolScreenTests: XCTestCase {
 
     private func has(_ text: String) -> Bool { element(text).exists }
     private func wait(for text: String) -> Bool { element(text).waitForExistence(timeout: 15) }
+}
+
+private extension XCUIElement {
+    func tapIfThere() { if waitForExistence(timeout: 2) { tap() } }
 }

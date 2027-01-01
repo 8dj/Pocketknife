@@ -2,9 +2,9 @@ import SwiftUI
 
 /// Everything on the Tools page besides Location, which has a card of its own.
 enum Tool: String, CaseIterable, Identifiable {
-    case battery, performance, console, diagnostics
+    case battery, performance, console, checkup, diagnostics
     case wifi, blocker, traffic
-    case metadata
+    case vault, metadata
     case photoCleaner, icons
 
     enum Group: String, CaseIterable, Identifiable {
@@ -21,9 +21,9 @@ enum Tool: String, CaseIterable, Identifiable {
 
     var group: Group {
         switch self {
-        case .battery, .performance, .console, .diagnostics: return .device
+        case .battery, .performance, .console, .checkup, .diagnostics: return .device
         case .wifi, .blocker, .traffic: return .network
-        case .metadata: return .privacy
+        case .vault, .metadata: return .privacy
         case .photoCleaner, .icons: return .media
         }
     }
@@ -33,10 +33,12 @@ enum Tool: String, CaseIterable, Identifiable {
         case .battery: return "Battery"
         case .performance: return "Performance"
         case .console: return "Console"
+        case .checkup: return "Phone checkup"
         case .diagnostics: return "Diagnostics"
         case .wifi: return "Wi-Fi check"
         case .blocker: return "Ad blocker"
         case .traffic: return "App traffic"
+        case .vault: return "Vault"
         case .metadata: return "Metadata"
         case .photoCleaner: return "Photo cleaner"
         case .icons: return "Icon saver"
@@ -48,10 +50,12 @@ enum Tool: String, CaseIterable, Identifiable {
         case .battery: return "battery.100percent.bolt"
         case .performance: return "waveform.path.ecg"
         case .console: return "terminal"
+        case .checkup: return "checklist"
         case .diagnostics: return "gauge.with.dots.needle.67percent"
         case .wifi: return "wifi"
         case .blocker: return "checkmark.shield"
         case .traffic: return "arrow.up.arrow.down"
+        case .vault: return "lock"
         case .metadata: return "doc.text.magnifyingglass"
         case .photoCleaner: return "mappin.slash"
         case .icons: return "square.grid.2x2"
@@ -64,10 +68,12 @@ enum Tool: String, CaseIterable, Identifiable {
         case .battery: BatteryView()
         case .performance: PerformanceView()
         case .console: ConsoleView()
+        case .checkup: CheckupView()
         case .diagnostics: DiagnosticsView()
         case .wifi: WifiView()
         case .blocker: BlockerView()
         case .traffic: TrafficView()
+        case .vault: VaultView()
         case .metadata: MetadataView()
         case .photoCleaner: PhotoCleanerView()
         case .icons: IconsView()

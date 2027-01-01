@@ -10,7 +10,7 @@ final class BackgroundAudioManager {
 
     private var engine = AVAudioEngine()
     private var player = AVAudioPlayerNode()
-    private var isRunning = false
+    private(set) var isRunning = false
     private var persistentEnabled = false
     private var activityCount = 0
     private var healthCheckTimer: Timer?
@@ -48,6 +48,15 @@ final class BackgroundAudioManager {
     func requestStop() {
         activityCount = max(activityCount - 1, 0)
         refreshRunningState()
+    }
+
+    /// Call this when another part of the app is done playing or recording. They share one audio session.
+    func takeSessionBack() {
+        if isRunning {
+            startEngine()
+        } else {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private func refreshRunningState() {
