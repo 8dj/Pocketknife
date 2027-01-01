@@ -42,6 +42,14 @@ XCTMain([
         ("testThePrivacyReport", HomeScreenTests.testThePrivacyReport)
     ]),
     testCase([
+        ("testLinks", SaverTests.testLinks),
+        ("testYouTube", SaverTests.testYouTube),
+        ("testTikTok", SaverTests.testTikTok),
+        ("testInstagram", SaverTests.testInstagram),
+        ("testStories", SaverTests.testStories),
+        ("testPages", SaverTests.testPages)
+    ]),
+    testCase([
         ("testOfficeFilesLoseTheirAuthor", FileTests.testOfficeFilesLoseTheirAuthor),
         ("testPicturesInsideDocumentsAreCleaned", FileTests.testPicturesInsideDocumentsAreCleaned),
         ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),

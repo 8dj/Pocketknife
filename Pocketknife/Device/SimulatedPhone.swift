@@ -85,6 +85,37 @@ enum SimulatedPhone {
         return HomeLayout(pages)!
     }()
 
+    // MARK: - Media saver
+
+    static func media(at link: MediaLink) async throws -> FoundMedia {
+        try await Task.sleep(for: .milliseconds(600))
+        if link.site == .instagram { throw SaverError.needsLogin("Instagram") }
+        func source(_ size: Int64) -> MediaSource { MediaSource(url: link.url, size: size) }
+        guard link.site == .youtube else {
+            return FoundMedia(site: link.site, title: "A picture of a hill", author: link.url.host(), pieces: [[MediaChoice(title: "Picture", kind: .picture, main: source(90_000))]])
+        }
+        return FoundMedia(site: .youtube, title: "A day at the zoo", author: "Someone", pieces: [[
+            MediaChoice(title: "1080p", kind: .video, main: source(48_000_000), sound: source(2_000_000)), MediaChoice(title: "720p", kind: .video, main: source(21_000_000), sound: source(2_000_000)),
+            MediaChoice(title: "Audio only", kind: .sound, main: source(2_000_000))
+        ]])
+    }
+
+    static func download(_ choice: MediaChoice, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        for step in 1...5 { try await Task.sleep(for: .milliseconds(150)); progress(Double(step) / 5) }
+        let file = URL.temporaryDirectory.appending(path: choice.kind == .sound ? "A day at the zoo.m4a" : "A picture of a hill.png")
+        try icon(of: "com.example.hill").write(to: file)
+        return file
+    }
+
+    static func instagram(_ path: String) -> Loose {
+        func user(_ id: Int, _ name: String) -> [String: Any] { ["pk": id, "username": name, "profile_pic_url": "https://example.com/\(id).jpg"] }
+        guard let id = path.split(separator: "=").last.map(String.init), path.contains("reels_media") else {
+            return Loose(["tray": [["user": user(1, "liv.makes"), "latest_reel_media": 20, "seen": 0], ["user": user(2, "the.trail"), "latest_reel_media": 20, "seen": 20]]])
+        }
+        let items = (1...2).map { ["id": "\(id)_\($0)", "taken_at": Date.now.timeIntervalSince1970 - 7_200, "image_versions2": ["candidates": [["url": "https://example.com/\($0).jpg", "width": 1080, "height": 1920]]]] as [String: Any] }
+        return Loose(["reels": [id: ["items": items]]])
+    }
+
     static let devices = [
         NetworkDevice(address: "192.168.1.1", name: "Router", kind: .router), NetworkDevice(address: "192.168.1.24", name: "This iPhone", kind: .thisPhone),
         NetworkDevice(address: "192.168.1.31", name: "Living room TV", kind: .tv), NetworkDevice(address: "192.168.1.40", name: "Printer", kind: .printer),

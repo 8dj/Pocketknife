@@ -132,6 +132,61 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testMediaSaver() {
+        start()
+        openTile("Media saver")
+        let field = app.textFields["Paste a link"]
+        func save(_ link: String) {
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.tap()
+            if let old = field.value as? String, old != "Paste a link" { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+            field.typeText(link + "\n")
+        }
+        save("hello")
+        XCTAssertTrue(wait(for: "There is no link in that"))
+        save("https://youtu.be/jNQXAC9IVRw")
+        XCTAssertTrue(wait(for: "A day at the zoo"))
+        XCTAssertTrue(app.buttons["1080p"].isSelected)
+        keep("Media saver")
+        app.buttons["Audio only"].tap()
+        app.buttons["Save (2 MB)"].tap()
+        XCTAssertTrue(wait(for: "Photos can’t keep sound"))
+        save("https://example.com/hill")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        for _ in 0..<20 where !has("Saved to Photos") { allow.tapIfThere() }
+        XCTAssertTrue(has("A picture of a hill"), "It isn’t in the list")
+        save("https://www.instagram.com/p/BA/")
+        XCTAssertTrue(app.buttons["Log in to Instagram"].waitForExistence(timeout: 10))
+        app.swipeUp()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Stories'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Story by the.trail"].waitForExistence(timeout: 10))
+        XCTAssertTrue(wait(for: "Not seen"))
+        keep("Stories")
+        app.buttons["Save this story"].tap()
+        XCTAssertTrue(wait(for: "Saved to Photos"))
+    }
+
+    func testCards() {
+        start()
+        openTile("Cards")
+        XCTAssertTrue(wait(for: "Drop your picture"))
+        app.buttons["Drop your picture"].tap()
+        let photo = app.scrollViews.otherElements.images.firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 20), "No photos to pick")
+        photo.tap()
+        XCTAssertTrue(app.buttons["Card"].waitForExistence(timeout: 15))
+        keep("Cards")
+        // The way a shortcut opens it, from anywhere.
+        XCUIDevice.shared.press(.home)
+        XCUIDevice.shared.system.open(URL(string: "pocketknife://card")!)
+        let card = app.images["Your card"]
+        if !card.waitForExistence(timeout: 15) { XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].tapIfThere() }
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "The link doesn’t show the card")
+        keep("Cards, full size")
+        card.tap()
+        XCTAssertTrue(app.buttons["Card"].waitForExistence(timeout: 10), "It doesn’t close")
+    }
+
     func testPermissions() {
         open("Permissions") {
             XCTAssertTrue(wait(for: "6 apps"), "Safari doesn’t ask for anything")

@@ -5,6 +5,7 @@ struct RootView: View {
 
     @AppStorage(Preferences.Key.setupFinished) private var setupFinished = false
     @State private var tab: Tab = .tools
+    @ObservedObject private var cards = CardsModel.shared
 
     var body: some View {
         ZStack {
@@ -17,6 +18,11 @@ struct RootView: View {
             }
         }
         .animation(.default, value: setupFinished)
+        .fullScreenCover(item: $cards.shown) { card in
+            ShownCard(card: card) { cards.shown = nil }.presentationBackground(.black)
+        }
+        // pocketknife://card, for shortcuts that open links.
+        .onOpenURL { if $0.host() == "card" { cards.showFavorite() } }
     }
 
     private var tabs: some View {

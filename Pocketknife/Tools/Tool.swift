@@ -5,8 +5,8 @@ enum Tool: String, CaseIterable, Identifiable {
     case battery, performance, console, checkup, diagnostics
     case wifi, blocker, traffic, capture
     case permissions, vault, metadata
-    case photoCleaner, icons
-    case island, homeScreen
+    case photoCleaner, icons, saver
+    case cards, island, homeScreen
     case jit, boost
 
     enum Group: String, CaseIterable, Identifiable {
@@ -28,8 +28,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .battery, .performance, .console, .checkup, .diagnostics: return .device
         case .wifi, .blocker, .traffic, .capture: return .network
         case .permissions, .vault, .metadata: return .privacy
-        case .photoCleaner, .icons: return .media
-        case .island, .homeScreen: return .customize
+        case .photoCleaner, .icons, .saver: return .media
+        case .cards, .island, .homeScreen: return .customize
         case .jit, .boost: return .power
         }
     }
@@ -50,6 +50,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .metadata: return "Metadata"
         case .photoCleaner: return "Photo cleaner"
         case .icons: return "Icon saver"
+        case .saver: return "Media saver"
+        case .cards: return "Cards"
         case .island: return "Dynamic Island"
         case .homeScreen: return "Home Screen"
         case .jit: return "JIT"
@@ -73,6 +75,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .metadata: return "doc.text.magnifyingglass"
         case .photoCleaner: return "mappin.slash"
         case .icons: return "square.grid.2x2"
+        case .saver: return "arrow.down.circle"
+        case .cards: return "creditcard"
         case .island: return "platter.filled.top.iphone"
         case .homeScreen: return "apps.iphone"
         case .jit: return "bolt"
@@ -97,6 +101,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .metadata: MetadataView()
         case .photoCleaner: PhotoCleanerView()
         case .icons: IconsView()
+        case .saver: SaverView()
+        case .cards: CardsView()
         case .island: IslandToolView()
         case .homeScreen: HomeScreenView()
         case .jit: JitView()
