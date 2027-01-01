@@ -7,7 +7,7 @@ enum MediaCleaner {
         guard let items = try? await asset.load(.metadata), try await asset.load(.isReadable) else { throw CleaningError.unreadable }
         var found: [HiddenDetail] = []
         for item in items {
-            guard let text = try? await item.load(.stringValue) ?? (item.load(.dateValue)?.formatted(date: .abbreviated, time: .shortened)) else { continue }
+            guard let text = await text(of: item) else { continue }
             switch item.identifier {
             case .quickTimeMetadataLocationISO6709, .quickTimeUserDataLocationISO6709, .identifier3GPUserDataLocation:
                 let place = coordinates(in: text)
@@ -64,5 +64,10 @@ enum MediaCleaner {
     static func coordinates(in text: String) -> (Double, Double)? {
         let parts = text.matches(of: #/[+-][0-9]+(?:\.[0-9]+)?/#).compactMap { Double($0.output) }
         return parts.count >= 2 ? (parts[0], parts[1]) : nil
+    }
+
+    private static func text(of item: AVMetadataItem) async -> String? {
+        if let text = try? await item.load(.stringValue) { return text }
+        return (try? await item.load(.dateValue))?.formatted(date: .abbreviated, time: .shortened)
     }
 }
