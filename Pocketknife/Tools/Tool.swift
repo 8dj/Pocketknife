@@ -6,12 +6,14 @@ enum Tool: String, CaseIterable, Identifiable {
     case wifi, blocker, traffic
     case vault, metadata
     case photoCleaner, icons
+    case island
 
     enum Group: String, CaseIterable, Identifiable {
         case device = "Device"
         case network = "Network"
         case privacy = "Privacy"
         case media = "Media"
+        case customize = "Customize"
 
         var id: String { rawValue }
         var tools: [Tool] { Tool.allCases.filter { $0.group == self } }
@@ -25,6 +27,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .wifi, .blocker, .traffic: return .network
         case .vault, .metadata: return .privacy
         case .photoCleaner, .icons: return .media
+        case .island: return .customize
         }
     }
 
@@ -33,7 +36,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .battery: return "Battery"
         case .performance: return "Performance"
         case .console: return "Console"
-        case .checkup: return "Phone checkup"
+        case .checkup: return "Checkup"
         case .diagnostics: return "Diagnostics"
         case .wifi: return "Wi-Fi check"
         case .blocker: return "Ad blocker"
@@ -42,6 +45,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .metadata: return "Metadata"
         case .photoCleaner: return "Photo cleaner"
         case .icons: return "Icon saver"
+        case .island: return "Dynamic Island"
         }
     }
 
@@ -59,6 +63,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .metadata: return "doc.text.magnifyingglass"
         case .photoCleaner: return "mappin.slash"
         case .icons: return "square.grid.2x2"
+        case .island: return "platter.filled.top.iphone"
         }
     }
 
@@ -77,6 +82,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .metadata: MetadataView()
         case .photoCleaner: PhotoCleanerView()
         case .icons: IconsView()
+        case .island: IslandToolView()
         }
     }
 }

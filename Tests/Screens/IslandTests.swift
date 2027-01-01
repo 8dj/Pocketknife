@@ -29,6 +29,39 @@ final class IslandTests: XCTestCase {
         XCTAssertGreaterThan(look("held").litPixels, 10, "The open Dynamic Island is empty")
     }
 
+    func testADeliveryShowsInTheIsland() {
+        app.launchArguments = ["-setupFinished", "YES", "-locationMapShown", "NO"]
+        app.launch()
+        answer("Allow While Using App", timeout: 8)
+        let tile = app.buttons["Dynamic Island"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 15))
+        for _ in 0..<6 where !tile.isHittable { app.swipeUp() }
+        tile.tap()
+        app.buttons["Edit Delivery"].tap()
+        let name = app.textFields["Restaurant or app"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText(" Nine\n")
+        app.buttons["Show it"].tap()
+        XCTAssertTrue(app.switches["Delivery"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.switches["Delivery"].value as? String, "1", "The switch doesn’t say that it runs")
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        let closed = look("delivery, closed")
+        XCTAssertGreaterThan(closed.litPixels, 10, "The Dynamic Island is empty")
+        XCTAssertTrue(closed.isOpen, "Nothing next to the camera")
+        XCTAssertTrue(onSpringboard("min"), "It doesn’t say how long it takes")
+        holdTheIsland()
+        XCTAssertGreaterThan(look("delivery, open").litPixels, 100)
+        for text in ["Burger Place Nine", "Preparing your order", "2 items"] { XCTAssertTrue(onSpringboard(text), "No “\(text)” in the open island") }
+        print("SPRINGBOARD with the delivery\n\(springboard.debugDescription)\nEND OF SPRINGBOARD")
+        app.activate()
+        app.switches["Delivery"].tap()
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        XCTAssertFalse(look("after turning it off").isOpen, "It is still there")
+    }
+
     func testThereIsNoEmptyIslandWithoutItsPart() {
         startPairingAndLeave()
         XCTAssertFalse(look("just after leaving").isOpen, "An empty Dynamic Island")
@@ -69,6 +102,10 @@ final class IslandTests: XCTestCase {
         springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "482 915", "4 8 2 9 1 5"))
             .firstMatch
+    }
+
+    private func onSpringboard(_ text: String) -> Bool {
+        springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: 5)
     }
 
     private func point(x: CGFloat) -> XCUICoordinate {

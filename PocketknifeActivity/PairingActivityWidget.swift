@@ -2,7 +2,7 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-@main
+/// The pairing code.
 struct PairingActivityWidget: Widget {
     private let accent = Color(red: 0.725, green: 0.678, blue: 0.996)
 

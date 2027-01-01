@@ -191,7 +191,7 @@ final class ToolScreenTests: XCTestCase {
 
     func testPhoneCheckup() {
         start()
-        openTile("Phone checkup")
+        openTile("Checkup")
         app.buttons["Start over"].tapIfThere()
         app.buttons["Start over"].tapIfThere()
         app.buttons["Start"].tap()
