@@ -4,11 +4,13 @@ import SwiftUI
 enum Tool: String, CaseIterable, Identifiable {
     case battery, performance, console, diagnostics
     case traffic
-    case icons
+    case metadata
+    case photoCleaner, icons
 
     enum Group: String, CaseIterable, Identifiable {
         case device = "Device"
         case network = "Network"
+        case privacy = "Privacy"
         case media = "Media"
 
         var id: String { rawValue }
@@ -21,7 +23,8 @@ enum Tool: String, CaseIterable, Identifiable {
         switch self {
         case .battery, .performance, .console, .diagnostics: return .device
         case .traffic: return .network
-        case .icons: return .media
+        case .metadata: return .privacy
+        case .photoCleaner, .icons: return .media
         }
     }
 
@@ -32,6 +35,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .console: return "Console"
         case .diagnostics: return "Diagnostics"
         case .traffic: return "App traffic"
+        case .metadata: return "Metadata"
+        case .photoCleaner: return "Photo cleaner"
         case .icons: return "Icon saver"
         }
     }
@@ -43,6 +48,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .console: return "terminal"
         case .diagnostics: return "gauge.with.dots.needle.67percent"
         case .traffic: return "arrow.up.arrow.down"
+        case .metadata: return "doc.text.magnifyingglass"
+        case .photoCleaner: return "mappin.slash"
         case .icons: return "square.grid.2x2"
         }
     }
@@ -55,6 +62,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .console: ConsoleView()
         case .diagnostics: DiagnosticsView()
         case .traffic: TrafficView()
+        case .metadata: MetadataView()
+        case .photoCleaner: PhotoCleanerView()
         case .icons: IconsView()
         }
     }
