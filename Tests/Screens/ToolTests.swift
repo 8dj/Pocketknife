@@ -113,9 +113,10 @@ final class ToolScreenTests: XCTestCase {
         let allow = safari.buttons["Allow"]
         XCTAssertTrue(allow.waitForExistence(timeout: 30), "Safari doesn’t see a profile: \(safari.debugDescription)")
         allow.tap()
-        let done = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Profile Downloaded'")).firstMatch
-        if !done.waitForExistence(timeout: 20) { print("SCREEN AT FAILURE in Safari\n\(safari.debugDescription)\nEND OF SCREEN") }
-        XCTAssertTrue(done.exists, "Safari doesn’t say that it has the profile")
+        // The system says this, above Safari. It would also cover every test that comes after this one.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.staticTexts["Profile Downloaded"].waitForExistence(timeout: 20), "iOS didn’t take the profile: \(springboard.debugDescription)")
+        springboard.buttons["Close"].tapIfThere()
     }
 
     func testCleaners() {
@@ -125,6 +126,10 @@ final class ToolScreenTests: XCTestCase {
             // The simulator comes with a few sample photos.
             pickAPhoto()
             XCTAssertTrue(wait(for: "Hidden in this photo") || has("Nothing is hidden"), "The photo didn’t open")
+            guard app.buttons["Make a clean copy"].exists else { return }
+            keep("Photo cleaner, found")
+            app.buttons["Make a clean copy"].tap()
+            XCTAssertTrue(wait(for: "Nothing hidden left"), "The photo couldn’t be cleaned")
         }
     }
 
@@ -159,7 +164,10 @@ final class ToolScreenTests: XCTestCase {
         XCTAssertTrue(wait(for: "Not seen"))
         keep("Stories")
         app.buttons["Save this story"].tap()
-        XCTAssertTrue(wait(for: "Saved to Photos"))
+        // Stories move on quickly, and the list stays.
+        sleep(4)
+        app.buttons["Back to Media saver"].tap()
+        XCTAssertTrue(wait(for: "Story by @"), "The story wasn’t saved")
     }
 
     func testCards() {

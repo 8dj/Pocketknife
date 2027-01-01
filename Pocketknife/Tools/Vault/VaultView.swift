@@ -219,7 +219,8 @@ private struct OpenVault: View {
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await add(urls) } }
         }
-        .confirmationDialog(originals?.question ?? "", isPresented: $isAskingAboutOriginals, titleVisibility: .visible) {
+        // An alert, because nobody tapped anything to get this question. It has to say both answers.
+        .alert(originals?.question ?? "", isPresented: $isAskingAboutOriginals) {
             Button("Delete the originals", role: .destructive) { Task { await deleteOriginals() } }
             Button("Keep them", role: .cancel) {}
         } message: {

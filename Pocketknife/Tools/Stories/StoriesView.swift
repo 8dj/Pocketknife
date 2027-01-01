@@ -149,6 +149,7 @@ private struct StoryPlayer: View {
     @State private var isBroken = false
     /// By story, because saving one goes on while the next ones play.
     @State private var saves: [String: Saving] = [:]
+    @State private var savedAt: Date?
 
     private enum Saving: Equatable { case busy, done, failed(String) }
 
@@ -211,6 +212,7 @@ private struct StoryPlayer: View {
     private func play() async {
         part = 0
         isBroken = false
+        savedAt = nil
         player?.pause()
         player = nil
         if story.media.kind == .video {
@@ -219,21 +221,20 @@ private struct StoryPlayer: View {
             player = next
             next.play()
         }
-        let start = Date.now
-        while !Task.isCancelled, part < 1 {
+        var shown = 0.0, last = Date.now
+        while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
             if player?.currentItem?.status == .failed { return isBroken = true }
+            // What is being saved stays until that is done, and a moment longer to say so.
+            let isHeld = saves[story.id] == .busy || (savedAt?.timeIntervalSinceNow ?? -3) > -2
+            if !isHeld { shown += Date.now.timeIntervalSince(last) }
+            last = .now
             // A video that is still loading doesn't move on.
-            let seconds = player.map { $0.currentTime().seconds } ?? Date.now.timeIntervalSince(start)
-            part = min(1, max(0, seconds / story.seconds))
+            let seconds = player.map { $0.currentTime().seconds } ?? shown
+            part = min(1, max(part, seconds / story.seconds))
             if let player, player.timeControlStatus == .paused, seconds > 0.5, seconds > story.seconds - 0.4 { part = 1 }
+            if part >= 1, !isHeld { return move(1) }
         }
-        if saves[story.id] == .busy {
-            // It stays until it is saved, and a moment longer to say so.
-            while !Task.isCancelled, saves[story.id] == .busy { try? await Task.sleep(for: .milliseconds(100)) }
-            try? await Task.sleep(for: .seconds(2))
-        }
-        if !Task.isCancelled { move(1) }
     }
 
     private func move(_ step: Int) {
@@ -245,7 +246,11 @@ private struct StoryPlayer: View {
         let story = story
         saves[story.id] = .busy
         Task {
-            do { try await SaverModel.shared.keep(story.media, of: owner.name); saves[story.id] = .done } catch { saves[story.id] = .failed(error.localizedDescription) }
+            do {
+                try await SaverModel.shared.keep(story.media, of: owner.name)
+                saves[story.id] = .done
+                if self.story.id == story.id { savedAt = .now }
+            } catch { saves[story.id] = .failed(error.localizedDescription) }
         }
     }
 }
