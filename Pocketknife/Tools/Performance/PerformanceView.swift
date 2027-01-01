@@ -18,6 +18,8 @@ struct PerformanceView: View {
                 NumberCard(title: "Frames", value: model.frames.map(String.init) ?? "–", unit: "a second")
             }
 
+            OverlayRow()
+
             if let problem = runner.problem {
                 ProblemCard(problem: problem) { runner.retry() }
             } else {

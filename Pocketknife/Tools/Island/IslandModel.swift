@@ -123,7 +123,7 @@ final class IslandModel: ObservableObject {
         } catch { return false }
     }
 
-    private static func explain(_ error: Error) -> String {
+    static func explain(_ error: Error) -> String {
         switch error as? ActivityAuthorizationError {
         case .denied: return "Live Activities are off for Pocketknife. Turn them on in Settings."
         case .targetMaximumExceeded, .globalMaximumExceeded: return "iOS doesn’t allow more of these at once. Turn another one off first."

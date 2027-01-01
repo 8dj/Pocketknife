@@ -62,6 +62,27 @@ final class IslandTests: XCTestCase {
         XCTAssertFalse(look("after turning it off").isOpen, "It is still there")
     }
 
+    func testPerformanceShowsOverOtherApps() {
+        app.launchArguments = ["-setupFinished", "YES", "-simulatedPhone", "YES", "-locationMapShown", "NO"]
+        app.launch()
+        answer("Allow While Using App", timeout: 8)
+        XCTAssertTrue(app.buttons["Performance"].waitForExistence(timeout: 15))
+        app.buttons["Performance"].tap()
+        let toggle = app.switches["Show over other apps, In the Dynamic Island"].exists ? app.switches["Show over other apps, In the Dynamic Island"] : app.switches.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        XCUIDevice.shared.press(.home)
+        sleep(6)
+        XCTAssertGreaterThan(look("performance").litPixels, 10, "The Dynamic Island is empty")
+        XCTAssertTrue(onSpringboard("fps"), "No frames in the island")
+        XCTAssertTrue(onSpringboard("%"), "No processor in the island")
+        app.activate()
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        XCTAssertFalse(look("performance, off").isOpen, "It is still there")
+    }
+
     func testThereIsNoEmptyIslandWithoutItsPart() {
         startPairingAndLeave()
         XCTAssertFalse(look("just after leaving").isOpen, "An empty Dynamic Island")

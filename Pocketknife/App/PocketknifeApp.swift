@@ -17,7 +17,10 @@ struct PocketknifeApp: App {
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Connection.shared.check() }
                 }
-                .task { await LiveActivities.endLeftovers() }
+                .task {
+                    await LiveActivities.endLeftovers()
+                    await PerformanceOverlay.endLeftover()
+                }
                 .task(id: scenePhase) {
                     if scenePhase == .active { await Connection.shared.watchVPN() }
                 }
