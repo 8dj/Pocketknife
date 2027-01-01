@@ -134,7 +134,7 @@ jobs:
           TEST_RUNNER_DOCUMENTS="$PWD/build/documents" xcodebuild test-without-building \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
-            2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|CLEANER|\*\*" || (tail -40 app.log; exit 1)
+            2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|CLEANER|NETWORK|\*\*" || (tail -40 app.log; exit 1)
       - name: VPN test
         if: ${{ !cancelled() }}
         timeout-minutes: 10

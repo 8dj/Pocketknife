@@ -59,3 +59,74 @@ final class FileTests: XCTestCase {
         for short in [Data(), Data("ID3".utf8), Data("TAG".utf8), Data("ID3\u{4}\0\0\u{7f}\u{7f}\u{7f}\u{7f}x".utf8)] { _ = MP3Cleaner.clean(short) }
     }
 }
+
+/// Sums and formats that don't need an iPhone at all.
+final class LogicTests: XCTestCase {
+    func testSubnets() throws {
+        let home = try XCTUnwrap(Subnet(address: "192.168.1.24", mask: "255.255.255.0"))
+        XCTAssertEqual(home.neighbors.count, 253, "254 addresses, without this iPhone")
+        XCTAssertEqual(home.neighbors.first, "192.168.1.1")
+        XCTAssertEqual(home.neighbors.last, "192.168.1.254")
+        XCTAssertFalse(home.neighbors.contains("192.168.1.24"))
+        let office = try XCTUnwrap(Subnet(address: "10.20.30.40", mask: "255.0.0.0"))
+        XCTAssertEqual(office.neighbors.count, 1_021, "Nobody waits for sixteen million addresses")
+        XCTAssertTrue(office.neighbors.contains("10.20.28.1") && office.neighbors.contains("10.20.31.254"))
+        XCTAssertEqual(Subnet(address: "10.0.0.1", mask: "255.255.255.255")?.neighbors, [])
+        XCTAssertEqual(Subnet(address: "10.0.0.1", mask: "255.255.255.254")?.neighbors, [])
+        for wrong in ["", "1.2.3", "1.2.3.4.5", "1.2.3.256", "a.b.c.d", "1..2.3", "1.2.3.4."] { XCTAssertNil(Subnet.number(wrong), wrong) }
+        XCTAssertEqual(Subnet.text(0xC0A80118), "192.168.1.24")
+    }
+
+    func testPing() {
+        let packet = Ping.request(identifier: 0x1234, number: 7)
+        XCTAssertEqual(Ping.checksum(packet), 0, "The sum of a packet with the right checksum is zero")
+        XCTAssertEqual(packet.prefix(2), [8, 0])
+        var answer = packet
+        answer[0] = 0
+        XCTAssertTrue(Ping.isAnswer(answer))
+        XCTAssertTrue(Ping.isAnswer([0x45] + [UInt8](repeating: 0, count: 19) + answer), "With the address label in front")
+        XCTAssertFalse(Ping.isAnswer(packet), "Its own question")
+        for short in [[], [0x45], [0, 0, 0], [0x4F] + [UInt8](repeating: 0, count: 30)] as [[UInt8]] { XCTAssertFalse(Ping.isAnswer(short)) }
+    }
+
+    func testSpeed() throws {
+        var meter = SpeedMeter(warmUp: 1)
+        XCTAssertNil(meter.speed)
+        meter.add(bytes: 9_000_000, at: 0.1)
+        XCTAssertNil(meter.speed)
+        // A slow start, then exactly 100 megabits a second.
+        meter.add(bytes: 0, at: 1)
+        for tick in 1...40 { meter.add(bytes: 1_250_000, at: 1 + Double(tick) * 0.1) }
+        XCTAssertEqual(try XCTUnwrap(meter.speed), 100, accuracy: 0.01)
+        XCTAssertEqual([3.0, 1, 2].median, 2)
+        XCTAssertEqual([4.0, 1, 2, 3].median, 2.5)
+        XCTAssertNil([Double]().median)
+        XCTAssertEqual(SpeedMeter.verdict(download: 242), "Fast enough for 4K video and games")
+        XCTAssertEqual(SpeedMeter.verdict(download: 0.2), "Hardly usable")
+    }
+
+    func testBlockProfile() throws {
+        for kind in BlockProfile.allCases {
+            let profile = try XCTUnwrap(PropertyListSerialization.propertyList(from: kind.data(), format: nil) as? [String: Any])
+            XCTAssertEqual(profile["PayloadType"] as? String, "Configuration")
+            let content = try XCTUnwrap((profile["PayloadContent"] as? [[String: Any]])?.first)
+            XCTAssertEqual(content["PayloadType"] as? String, "com.apple.dnsSettings.managed")
+            let settings = try XCTUnwrap(content["DNSSettings"] as? [String: Any])
+            XCTAssertEqual(settings["DNSProtocol"] as? String, "HTTPS")
+            XCTAssertEqual((settings["ServerAddresses"] as? [String])?.count, 4)
+            XCTAssertEqual(settings["ServerURL"] as? String, kind == .ads ? "https://dns.adguard-dns.com/dns-query" : "https://family.adguard-dns.com/dns-query")
+        }
+        let answer = BlockProfile.webAnswer(with: Data("abc".utf8))
+        let text = String(decoding: answer, as: UTF8.self)
+        XCTAssertTrue(text.hasPrefix("HTTP/1.1 200 OK\r\nContent-Type: application/x-apple-aspen-config\r\nContent-Length: 3\r\n"))
+        XCTAssertTrue(text.hasSuffix("\r\n\r\nabc"))
+    }
+
+    func testKnowsWhetherAdsAreBlocked() {
+        let apple = ["17.253.144.10"]
+        XCTAssertEqual(BlockProfile.isBlocking(ordinary: apple, ads: [["0.0.0.0"], ["0.0.0.0", "::"], nil]), true)
+        XCTAssertEqual(BlockProfile.isBlocking(ordinary: apple, ads: [["142.250.1.1"], ["142.250.1.2"], ["0.0.0.0"]]), false)
+        XCTAssertNil(BlockProfile.isBlocking(ordinary: nil, ads: [nil, nil, nil]), "Offline isn’t blocked")
+        XCTAssertNil(BlockProfile.isBlocking(ordinary: ["0.0.0.0"], ads: [["0.0.0.0"]]))
+    }
+}

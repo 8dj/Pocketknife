@@ -20,6 +20,10 @@ struct TrafficView: View {
                     }
                 }
                 .card()
+                NavigationLink { BlockerView() } label: {
+                    LinkLabel(title: "Block ad trackers").padding(.horizontal, 20).card()
+                }
+                .buttonStyle(.plain)
                 FinePrint("Ad trackers are recognized by their address, which is a good guess but not proof.")
             }
         } buttons: {

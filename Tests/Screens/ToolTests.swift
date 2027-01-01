@@ -83,6 +83,51 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testWifiCheck() {
+        open("Wi-Fi check") {
+            XCTAssertTrue(wait(for: "5 devices on this Wi-Fi"))
+            XCTAssertTrue(has("Living room TV"))
+            XCTAssertTrue(app.buttons["Test the speed"].exists)
+        }
+    }
+
+    func testAdBlocker() {
+        open("Ad blocker") {
+            XCTAssertTrue(wait(for: "Ads aren’t blocked"))
+            app.buttons["Adult sites too"].tap()
+            XCTAssertTrue(app.buttons["Adult sites too"].isSelected)
+            app.buttons["Ads and trackers"].tap()
+        }
+        // All the way to the point where iOS has the profile.
+        app.launch()
+        answerLocation()
+        openTile("Ad blocker")
+        XCTAssertTrue(app.buttons["Turn on"].waitForExistence(timeout: 10))
+        app.buttons["Turn on"].tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30), "Safari didn’t open")
+        let allow = safari.buttons["Allow"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 30), "Safari doesn’t see a profile: \(safari.debugDescription)")
+        allow.tap()
+        let done = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Profile Downloaded'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 20), "\(safari.debugDescription)")
+    }
+
+    func testCleaners() {
+        open("Metadata") { XCTAssertTrue(has("Choose a file")) }
+        open("Photo cleaner") {
+            app.buttons["Choose photos"].tap()
+            // The simulator comes with a few sample photos.
+            let photo = app.scrollViews.otherElements.images.firstMatch
+            if photo.waitForExistence(timeout: 20) {
+                photo.tap()
+                let add = app.buttons["Add"]
+                if add.waitForExistence(timeout: 5) { add.tap() }
+                XCTAssertTrue(wait(for: "Hidden in this photo") || has("Nothing is hidden"), "The photo didn’t open")
+            }
+        }
+    }
+
     func testAProblemCanBeRetried() {
         app.launchArguments = ["-setupFinished", "YES", "-locationMapShown", "NO"]
         app.launch()

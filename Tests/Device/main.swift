@@ -26,5 +26,12 @@ XCTMain([
         ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),
         ("testChecksum", FileTests.testChecksum),
         ("testMP3", FileTests.testMP3)
+    ]),
+    testCase([
+        ("testSubnets", LogicTests.testSubnets),
+        ("testPing", LogicTests.testPing),
+        ("testSpeed", LogicTests.testSpeed),
+        ("testBlockProfile", LogicTests.testBlockProfile),
+        ("testKnowsWhetherAdsAreBlocked", LogicTests.testKnowsWhetherAdsAreBlocked)
     ])
 ])

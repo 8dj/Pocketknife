@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything on the Tools page besides Location, which has a card of its own.
 enum Tool: String, CaseIterable, Identifiable {
     case battery, performance, console, diagnostics
-    case traffic
+    case wifi, blocker, traffic
     case metadata
     case photoCleaner, icons
 
@@ -22,7 +22,7 @@ enum Tool: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .battery, .performance, .console, .diagnostics: return .device
-        case .traffic: return .network
+        case .wifi, .blocker, .traffic: return .network
         case .metadata: return .privacy
         case .photoCleaner, .icons: return .media
         }
@@ -34,6 +34,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .performance: return "Performance"
         case .console: return "Console"
         case .diagnostics: return "Diagnostics"
+        case .wifi: return "Wi-Fi check"
+        case .blocker: return "Ad blocker"
         case .traffic: return "App traffic"
         case .metadata: return "Metadata"
         case .photoCleaner: return "Photo cleaner"
@@ -47,6 +49,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .performance: return "waveform.path.ecg"
         case .console: return "terminal"
         case .diagnostics: return "gauge.with.dots.needle.67percent"
+        case .wifi: return "wifi"
+        case .blocker: return "checkmark.shield"
         case .traffic: return "arrow.up.arrow.down"
         case .metadata: return "doc.text.magnifyingglass"
         case .photoCleaner: return "mappin.slash"
@@ -61,6 +65,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .performance: PerformanceView()
         case .console: ConsoleView()
         case .diagnostics: DiagnosticsView()
+        case .wifi: WifiView()
+        case .blocker: BlockerView()
         case .traffic: TrafficView()
         case .metadata: MetadataView()
         case .photoCleaner: PhotoCleanerView()

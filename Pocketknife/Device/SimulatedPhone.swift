@@ -67,6 +67,12 @@ enum SimulatedPhone {
         ]
     }
 
+    static let devices = [
+        NetworkDevice(address: "192.168.1.1", name: "Router", kind: .router), NetworkDevice(address: "192.168.1.24", name: "This iPhone", kind: .thisPhone),
+        NetworkDevice(address: "192.168.1.31", name: "Living room TV", kind: .tv), NetworkDevice(address: "192.168.1.40", name: "Printer", kind: .printer),
+        NetworkDevice(address: "192.168.1.57", name: "Unknown device", kind: .unknown)
+    ]
+
     static let processes = [420: "Kite", 310: "MobileSafari"]
 
     static let apps: [InstalledApp] = [

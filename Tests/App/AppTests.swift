@@ -179,6 +179,49 @@ final class ToolTests: XCTestCase {
     }
 }
 
+/// These use the internet, like the tools do.
+final class NetworkTests: XCTestCase {
+    func testTheProfileIsServedAsAProfile() async throws {
+        let profile = try BlockProfile.ads.data()
+        let server = ProfileServer(profile: profile)
+        let address = try await server.start()
+        defer { server.stop() }
+        for _ in 0..<2 {
+            let (data, response) = try await URLSession.shared.data(from: address)
+            XCTAssertEqual(data, profile)
+            XCTAssertEqual((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type"), "application/x-apple-aspen-config")
+        }
+    }
+
+    func testLookups() async throws {
+        let apple = await Lookup.addresses(of: "www.apple.com")
+        try XCTSkipIf(apple == nil, "No internet here")
+        XCTAssertFalse(apple!.isEmpty)
+        let nowhere = await Lookup.addresses(of: "does-not-exist.pocketknife.invalid")
+        XCTAssertNil(nowhere)
+        var ads: [[String]?] = []
+        for host in BlockProfile.adHosts { ads.append(await Lookup.addresses(of: host)) }
+        print("NETWORK ad hosts that exist: \(zip(BlockProfile.adHosts, ads).filter { $0.1 != nil }.map(\.0))")
+        XCTAssertEqual(BlockProfile.isBlocking(ordinary: apple, ads: ads), false, "Nothing blocks ads on the build machines")
+        var trackers = 0
+        for host in Trackers.hosts where await Lookup.addresses(of: host) != nil { trackers += 1 }
+        print("NETWORK trackers that exist: \(trackers) of \(Trackers.hosts.count)")
+        XCTAssertGreaterThan(trackers, Trackers.hosts.count / 2)
+    }
+
+    func testSpeed() async throws {
+        let reachable = await Lookup.addresses(of: "speed.cloudflare.com")
+        try XCTSkipIf(reachable == nil, "No internet here")
+        var steps: [SpeedTest.Step] = []
+        let result = try await SpeedTest().run { step, _ in if steps.last != step { steps.append(step) } }
+        print("NETWORK speed: \(result)")
+        XCTAssertEqual(steps, [.ping, .download, .upload])
+        XCTAssertGreaterThan(try XCTUnwrap(result.ping), 0)
+        XCTAssertGreaterThan(try XCTUnwrap(result.download), 1)
+        XCTAssertGreaterThan(try XCTUnwrap(result.upload), 1)
+    }
+}
+
 final class VPNTests: XCTestCase {
     func testNoticesThatTheVPNIsOff() {
         XCTAssertFalse(DeviceInfo.isVPNOn)
