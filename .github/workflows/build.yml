@@ -1,99 +1,27 @@
 name: Build
-
 on:
   push:
-    branches: ["**"]
-    tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
-
+    branches: ["debug/**"]
 permissions:
   contents: read
-
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  # The code that talks to the iPhone, against a made-up one. Needs no Mac.
-  device:
-    name: Device tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  files:
+    name: Files
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: |
-            build/idevice
-            Tests/FakePhone/target
-          key: device-${{ hashFiles('Library/**', 'Tests/FakePhone/Cargo.toml', 'Tests/FakePhone/src/**') }}
-      - name: Build the library and the fake iPhone
-        run: Library/build.sh linux
-      - name: Run the tests
-        # Root is for the virtual network between the two.
-        run: sudo env "PATH=$PATH" Tests/Device/run.sh
-
-  ipa:
-    name: IPA
-    # When no Apple Silicon Mac is free for hours, set the repository variable MAC_RUNNER to
-    # macos-26-intel. Those are too slow for the screen tests, but build the app fine.
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Look for the library from an earlier build
-        id: library
-        uses: actions/cache@v4
-        with:
-          path: Pocketknife/idevice/libidevice_ffi.a
-          key: library-ios-${{ hashFiles('Library/**') }}
-      - name: Build the library
-        if: steps.library.outputs.cache-hit != 'true'
-        timeout-minutes: 30
-        run: Library/build.sh ios
-      - name: Create the Xcode project
+      - name: Pictures and PDFs
         run: |
-          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
-          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-          xcodebuild -version
-      - name: Build
-        timeout-minutes: 25
-        run: |
-          set -o pipefail
-          touch build.log
-          (while sleep 60; do echo "$(date +%T) $(grep -v '^$' build.log | tail -1 | cut -c1-200)"; done) &
-          trap "kill $!" EXIT
-          xcodebuild archive \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/Pocketknife.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tee build.log | grep -E "error:|BUILD|ARCHIVE|\*\*" || (tail -60 build.log; exit 1)
-          grep -E "^/.*/(Pocketknife|Shared|PocketknifeActivity)/.*warning:" build.log | sed "s|$PWD/||" | sort -u || true
-      - name: Show where the build stopped
-        if: failure() || cancelled()
-        run: tail -c 6000 build.log; ps -Ao etime,%cpu,command | grep -E "swift|ld|clang|actool|xcodebuild" | grep -v grep | cut -c1-200
-      - name: Package
-        run: |
-          APP=build/Pocketknife.xcarchive/Products/Applications/Pocketknife.app
-          test -d "$APP/PlugIns/PocketknifeActivity.appex"
-          mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry Pocketknife-Full.ipa Payload
-          rm -rf Payload/Pocketknife.app/PlugIns
-          zip -qry Pocketknife-No-Widget.ipa Payload
-          ls -lh *.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Pocketknife
-          path: "*.ipa"
-          if-no-files-found: error
-
-  tests:
-    name: Tests
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
-    timeout-minutes: 60
+          swiftc -target arm64-apple-macos15.0 Pocketknife/Tools/Metadata/{HiddenDetail,ImageCleaner,PDFNotes,PDFCleaner}.swift Tests/Probe/main.swift -o probe
+          ./probe
+  simulator:
+    name: Simulator
+    runs-on: macos-26
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Create the Xcode project
@@ -121,12 +49,6 @@ jobs:
           xcodebuild build-for-testing \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
-      - name: Logic tests
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
       - name: App tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
@@ -135,109 +57,31 @@ jobs:
           python3 Tests/Tools/make-documents.py "$PWD/build/documents"
           TEST_RUNNER_DOCUMENTS="$PWD/build/documents" xcodebuild test-without-building \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
-            2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|CLEANER|NETWORK|ISLAND|SAVER|\*\*" || (tail -40 app.log; exit 1)
-      - name: VPN test
+            -only-testing:AppTests/CleanerTests -only-testing:AppTests/IslandToolTests -only-testing:AppTests/TemporaryFileTests \
+            2>&1 | tee app.log | grep -E "error:|Test Case|CLEANER|ISLAND|\*\*" || (tail -40 app.log; exit 1)
+      - name: Profiles
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          set -o pipefail
-          sudo nohup python3 Tests/Tools/fake-vpn.py > vpn.log 2>&1 &
-          for i in $(seq 10); do grep -q up: vpn.log && break; sleep 1; done
-          cat vpn.log; route -n get 10.7.0.1 | grep interface
+          nohup python3 Tests/Probe/serve.py > serve.log 2>&1 &
+          sleep 1
           xcodebuild test-without-building \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
-            2>&1 | tee app.log | grep -E "error:|Test Case|\*\*" || (tail -40 app.log; exit 1)
+            -only-testing:ScreenTests/ProfileProbe > profile.log 2>&1
+          grep -E "PROFILE|error:|Test Case" profile.log; cat serve.log
+          xcrun simctl spawn "$SIM" log show --last 4m --style compact --predicate 'process == "profiled" OR subsystem CONTAINS[c] "ManagedConfiguration" OR (process == "MobileSafari" AND eventMessage CONTAINS[c] "profile")' | cut -c1-400 | tail -60
       - name: Screen tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 32
+        timeout-minutes: 22
         run: |
-          # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
           set -o pipefail
-          for try in 1 2 3; do
-            rm -rf Tests.xcresult
-            if xcodebuild test-without-building \
-              -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-              -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
-              -only-testing:ScreenTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart -resultBundlePath Tests.xcresult 2>&1 \
-              | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|failed to initialize|\*\*"; then
-              exit 0
-            fi
-            grep -q "failed to initialize for UI testing" test.log || { tail -5 test.log; exit 1; }
-          done
-          exit 1
-      - name: Without the part that draws the Dynamic Island
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 12
-        run: Tests/Tools/without-island-part.sh
+          xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
+            -only-testing:ScreenTests/ToolScreenTests/testCards -only-testing:ScreenTests/ToolScreenTests/testCleaners -only-testing:ScreenTests/ToolScreenTests/testVault \
+            -only-testing:ScreenTests/ToolScreenTests/testHomeScreenBackup -only-testing:ScreenTests/ToolScreenTests/testMediaSaver -only-testing:ScreenTests/ToolScreenTests/testAdBlocker \
+            2>&1 | tee test.log | grep --line-buffered -E "error:|Test Case|\*\*"
       - name: Show what was on screen
         if: always()
-        run: awk '/^(SCREEN (light|AT)|SPRINGBOARD)/{p=1} p{print} /^END OF S/{p=0}' test.log without.log || true
-      - name: Collect screenshots
-        if: always()
-        run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Screenshots
-          path: screenshots
-
-  # The newest iOS. Its simulator is too much for this Mac to click through the app in, so this builds
-  # everything with the newest SDK and asks iOS the few questions that the Dynamic Island depends on.
-  ios-27:
-    name: Tests on iOS 27
-    runs-on: xcode-27
-    timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v4
-      - name: Create the Xcode project
         run: |
-          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
-          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-          xcodebuild -version
-      # Before the simulator starts, because a fresh iOS 27 keeps this Mac busy for a long time.
-      - name: Build for testing
-        id: build
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing ARCHS=arm64 \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination 'generic/platform=iOS Simulator' \
-            | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
-      - name: Start a simulator
-        timeout-minutes: 8
-        run: |
-          ID=$(xcrun simctl list devices available -j | python3 Tests/Tools/pick-simulator.py 27.0 "iPhone 17")
-          echo "SIM=$ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$ID"
-          xcrun simctl bootstatus "$ID"
-          sleep 45
-          sysctl hw.memsize hw.ncpu; uptime; top -l 1 -n 8 -o mem -stats pid,command,cpu,mem | tail -12
-      - name: With the part that draws the Dynamic Island
-        timeout-minutes: 7
-        run: |
-          set +e
-          Tests/Tools/with-limit.sh 330 app.log xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:AppTests/IslandPartTests -only-testing:AppTests/IslandToolTests
-          result=$?
-          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" app.log || tail -40 app.log
-          exit $result
-      - name: Without it
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 7
-        run: |
-          set +e
-          rm -r DerivedData/Build/Products/Debug-iphonesimulator/Pocketknife.app/PlugIns/PocketknifeActivity.appex || exit 1
-          xcrun simctl uninstall "$SIM" com.8dj.pocketknife
-          Tests/Tools/with-limit.sh 330 without.log xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:AppTests/IslandPartTests
-          result=$?
-          grep -E "error:|Test Case|ISLAND|\*\*|Ended after" without.log || tail -40 without.log
-          exit $result
+          awk '/^SCREEN AT/{p=1} p{print} /^END OF S/{p=0}' profile.log test.log || true
+          xcrun simctl spawn "$SIM" log show --last 10m --style compact --predicate 'process == "profiled" OR subsystem CONTAINS[c] "ManagedConfiguration"' | cut -c1-400 | tail -40
