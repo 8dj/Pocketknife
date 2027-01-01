@@ -66,7 +66,7 @@ struct IslandTrailing: View {
             case .journey: if isOver { Image(systemName: "checkmark").fontWeight(.bold) } else { TimeLeft(end: content.end) }
             case .player: Image(systemName: "waveform")
             case .timer: ClockLeft(content: content, isOver: isOver).frame(maxWidth: 56)
-            case .days: TimeLeft(end: content.end, inDays: true)
+            case .days: if isOver { Text("Today") } else { TimeLeft(end: content.end, inDays: true) }
             case .text: Text(content.title)
             case .readings: Text(content.status).monospacedDigit()
             }
@@ -188,7 +188,7 @@ struct IslandBody: View {
                 Text(content.end, style: .date).font(.subheadline).foregroundStyle(.white.opacity(0.7))
             }
             Spacer(minLength: 8)
-            TimeLeft(end: content.end, inDays: true).font(.title.weight(.bold)).foregroundStyle(content.tint)
+            Group { if isOver { Text("Today") } else { TimeLeft(end: content.end, inDays: true) } }.font(.title.weight(.bold)).foregroundStyle(content.tint)
         }
     }
 }

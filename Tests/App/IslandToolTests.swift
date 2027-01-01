@@ -36,6 +36,19 @@ final class IslandToolTests: XCTestCase {
         for tool in Tool.allCases { XCTAssertNotNil(UIImage(systemName: tool.symbol), "\(tool) has no picture") }
     }
 
+    @MainActor
+    func testADayThatIsOverIsNotCountedDownTo() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "countdown-test"))
+        defer { defaults.removePersistentDomain(forName: "countdown-test") }
+        let model = IslandModel(defaults: defaults), tomorrow = Date.now.addingTimeInterval(86_400)
+        model[.countdown].name = "Graduation"
+        model[.countdown].date = tomorrow
+        XCTAssertEqual(model[.countdown].date, tomorrow)
+        model[.countdown].date = .now.addingTimeInterval(-3 * 86_400)
+        XCTAssertGreaterThan(model[.countdown].date, .now)
+        XCTAssertEqual(model[.countdown].name, "Graduation", "Only the date starts over")
+    }
+
     func testTheLongestTextsAndAPictureStillFit() throws {
         let long = String(repeating: "طلبك في الطريق 🛵 ", count: 20)
         var settings = IslandKind.delivery.standard

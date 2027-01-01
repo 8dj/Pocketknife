@@ -30,7 +30,12 @@ final class IslandModel: ObservableObject {
     }
 
     subscript(kind: IslandKind) -> IslandSettings {
-        get { all[kind.rawValue] ?? kind.standard }
+        get {
+            guard var settings = all[kind.rawValue] else { return kind.standard }
+            // A day that is over can't be counted down to.
+            if kind == .countdown, settings.date <= .now { settings.date = kind.standard.date }
+            return settings
+        }
         set {
             all[kind.rawValue] = newValue
             defaults.set(try? JSONEncoder().encode(all), forKey: Self.key)
@@ -46,7 +51,7 @@ final class IslandModel: ObservableObject {
         let content = self[kind].content(for: kind, start: .now, length: length, at: .now)
         do {
             let activity = try Activity.request(
-                attributes: IslandAttributes(kind: kind.rawValue), content: .init(state: content, staleDate: content.hasEnd ? content.end : nil)
+                attributes: IslandAttributes(kind: kind.rawValue), content: .init(state: content, staleDate: kind == .text ? nil : content.end)
             )
             follow(activity, kind)
             if kind == .timer { await TimerBell.set(for: content.end, title: content.title) }
