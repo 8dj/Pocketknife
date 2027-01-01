@@ -36,7 +36,8 @@ enum JitScript: String, CaseIterable, Identifiable {
         func attempt<Value>(_ work: () throws -> Value) -> Value? {
             do { return try work() } catch {
                 failure = failure ?? error
-                context.exception = JSValue(newErrorFromMessage: "The debugger stopped", in: context)
+                // Ends the script at this line. Holding on to `context` in here would keep it forever.
+                if let current = JSContext.current() { current.exception = JSValue(newErrorFromMessage: "The debugger stopped", in: current) }
                 return nil
             }
         }

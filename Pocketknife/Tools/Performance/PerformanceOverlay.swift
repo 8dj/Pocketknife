@@ -10,6 +10,7 @@ final class PerformanceOverlay: ObservableObject {
     @Published private(set) var isOn = false
     @Published private(set) var problem: String?
     private var work: Task<Void, Never>?
+    private var frames: Int?
     private let keepAwake = KeepAwake(required: true)
 
     private init() {}
@@ -30,7 +31,7 @@ final class PerformanceOverlay: ObservableObject {
     func stop() { work?.cancel() }
 
     private func run(_ activity: Activity<IslandAttributes>) async {
-        var frames: Int?
+        frames = nil
         // Without the connection there are no frames, and the rest still works.
         let counter = Task { for try await value in PerformanceFeed.frames() { frames = value } }
         var last = SystemLoad.ticks()
