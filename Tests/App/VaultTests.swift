@@ -97,9 +97,13 @@ final class VaultTests: XCTestCase {
     func testAnInterruptedImportLeavesNothing() throws {
         let store = try VaultStore.create(in: vault, password: "open sesame")
         let item = try store.add(file("a.txt", bytes(10)), thumbnail: nil)
-        try Data("half".utf8).write(to: vault.appending(path: "\(UUID().uuidString).file"))
+        let half = vault.appending(path: "\(UUID().uuidString).file")
+        try Data("half".utf8).write(to: half)
         XCTAssertEqual(store.items(), [item])
-        XCTAssertEqual(try contents().count, 3, "The half file is still there")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: half.path), "An import that is still going on lost its file")
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-90_000)], ofItemAtPath: half.path)
+        XCTAssertEqual(store.items(), [item])
+        XCTAssertEqual(try contents().count, 3, "The half file from yesterday is still there")
         XCTAssertThrowsError(try store.add(folder.appending(path: "missing.txt"), thumbnail: nil))
         XCTAssertEqual(try contents().count, 3)
     }

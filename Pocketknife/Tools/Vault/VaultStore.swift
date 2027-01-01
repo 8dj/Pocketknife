@@ -54,10 +54,12 @@ struct VaultStore {
     func items() -> [VaultItem] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         let cards = files.filter { $0.pathExtension == "card" }
-        // A file without a card is what an interrupted import leaves behind.
+        // A file without a card is what an interrupted import leaves behind. A new one may be an import that is still
+        // going on, in a vault that was locked and opened again, and that one has to stay.
         let known = Set(cards.map { $0.deletingPathExtension().lastPathComponent })
         for file in files where file.pathExtension == "file" && !known.contains(file.deletingPathExtension().lastPathComponent) {
-            try? FileManager.default.removeItem(at: file)
+            let changed = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            if let changed, changed.timeIntervalSinceNow < -86_400 { try? FileManager.default.removeItem(at: file) }
         }
         return cards.compactMap(card).sorted { ($0.added, $0.name) > ($1.added, $1.name) }
     }
@@ -85,6 +87,8 @@ struct VaultStore {
                 throw VaultError.damaged
             }
             try card.write(to: url(of: item, "card"), options: [.atomic, .completeFileProtection])
+            // Originals may be deleted after this, so nothing is taken for granted.
+            guard self.card(at: url(of: item, "card")) == item, FileManager.default.fileExists(atPath: url(of: item, "file").path) else { throw VaultError.damaged }
         } catch {
             delete(item)
             throw error
