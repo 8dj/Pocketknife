@@ -197,6 +197,14 @@ jobs:
           unzip -q xcodegen.zip -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
           xcodebuild -version
+      # Before the simulator starts, because a fresh iOS 27 keeps this Mac busy for a long time.
+      - name: Build for testing
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing ARCHS=arm64 \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination 'generic/platform=iOS Simulator' \
+            | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
       - name: Start a simulator
         run: |
           ID=$(xcrun simctl list devices available -j | python3 Tests/Tools/pick-simulator.py 27.0 "iPhone 17")
@@ -204,12 +212,6 @@ jobs:
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID"
           xcrun simctl location "$ID" set 35.6595,139.7005
-      - name: Build for testing
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
       - name: With the part that draws the Dynamic Island
         timeout-minutes: 10
         run: |
