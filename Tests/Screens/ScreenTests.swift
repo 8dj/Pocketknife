@@ -79,6 +79,8 @@ final class ScreenTests: XCTestCase {
             launch()
             app.tabBars.buttons["Settings"].tap()
             XCTAssertTrue(app.staticTexts["Connection"].waitForExistence(timeout: 10))
+            // The build sets up a stand-in for LocalDevVPN before these tests.
+            XCTAssertTrue(app.buttons["LocalDevVPN, On"].waitForExistence(timeout: 5), "The VPN isn’t noticed")
             keep("\(look)-settings")
             app.buttons["Pair this iPhone"].tap()
             XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
@@ -93,7 +95,116 @@ final class ScreenTests: XCTestCase {
         }
     }
 
+    // MARK: - Things that were broken once
+
+    func testTheMapOnToolsOpensLocation() {
+        launch()
+        let map = app.buttons["Open Location"]
+        XCTAssertTrue(map.waitForExistence(timeout: 20))
+        map.tap()
+        XCTAssertTrue(app.buttons["Back to Tools"].waitForExistence(timeout: 10), "Tapping the map did nothing")
+    }
+
+    func testSwipingFromTheEdgeGoesBack() {
+        launch()
+        openLocation()
+        XCTAssertTrue(app.buttons["Back to Tools"].waitForExistence(timeout: 10))
+        sleep(2)
+        point(x: 0, y: 0.5).press(forDuration: 0.05, thenDragTo: point(x: 0.9, y: 0.5))
+        XCTAssertTrue(app.buttons["Hide map"].waitForExistence(timeout: 10), "The swipe did nothing")
+    }
+
+    func testTappingAPanelDoesNotReachTheMapBehindIt() {
+        launch()
+        openLocation()
+        let title = app.staticTexts["Where to?"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        sleep(2)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.8, dy: title.frame.midY)).tap()
+        XCTAssertFalse(app.buttons["Set location"].waitForExistence(timeout: 4), "The tap dropped a pin under the panel")
+    }
+
+    func testTappingTheMapClosesTheSearch() {
+        launch()
+        openLocation()
+        let field = app.textFields["Search a place"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        XCTAssertTrue(app.buttons["Clear search"].waitForExistence(timeout: 5))
+        tapMap(x: 0.5, y: 0.4)
+        sleep(2)
+        XCTAssertFalse(app.buttons["Clear search"].exists, "The search stayed open")
+        XCTAssertFalse(app.buttons["Set location"].exists, "Closing the search dropped a pin")
+    }
+
+    func testTheMapStaysWhereItWasLeft() {
+        launch()
+        openLocation()
+        XCTAssertTrue(app.staticTexts["Where to?"].waitForExistence(timeout: 10))
+        sleep(4)
+        tapMap(x: 0.5, y: 0.42)
+        XCTAssertTrue(app.buttons["Set location"].waitForExistence(timeout: 10))
+        point(x: 0.5, y: 0.42).press(forDuration: 0.1, thenDragTo: point(x: 0.3, y: 0.32))
+        sleep(3)
+        guard let before = pinFrame() else { return XCTFail("No pin") }
+        app.buttons["Back to Tools"].tap()
+        XCTAssertTrue(app.buttons["Hide map"].waitForExistence(timeout: 10))
+        openLocation()
+        sleep(5)
+        guard let after = pinFrame() else { return XCTFail("The pin is out of view") }
+        XCTAssertEqual(before.midX, after.midX, accuracy: 25)
+        XCTAssertEqual(before.midY, after.midY, accuracy: 25)
+    }
+
+    func testARouteComesIntoViewAndStaysSaved() {
+        continueAfterFailure = true
+        launch()
+        openLocation()
+        XCTAssertTrue(app.staticTexts["Where to?"].waitForExistence(timeout: 10))
+        sleep(4)
+        app.buttons["Route"].firstMatch.tap()
+        sleep(1)
+        tapMap(x: 0.7, y: 0.35)
+        if app.staticTexts["Start where?"].waitForExistence(timeout: 3) { tapMap(x: 0.3, y: 0.45) }
+        let start = app.otherElements["Start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        let before = start.frame
+        XCTAssertTrue(app.buttons["Start moving"].waitForExistence(timeout: 30))
+        var moved = false
+        for _ in 0..<8 where !moved {
+            sleep(1)
+            moved = abs(start.frame.midY - before.midY) > 15 || abs(start.frame.midX - before.midX) > 15
+        }
+        XCTAssertTrue(moved, "The map didn’t move to the route")
+
+        app.buttons["Save this route"].tap()
+        app.buttons["Saved"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Places"].waitForExistence(timeout: 5) || app.staticTexts["Routes"].exists)
+        app.buttons["Route"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start moving"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Save this route"].exists, "The route can be saved twice")
+    }
+
+    func testSetupComesBeforeTheLocationQuestion() {
+        app.resetAuthorizationStatus(for: .location)
+        launch(arguments: ["-setupFinished", "NO"])
+        XCTAssertTrue(app.staticTexts["Set up Pocketknife"].waitForExistence(timeout: 20))
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertFalse(springboard.buttons["Allow While Using App"].waitForExistence(timeout: 6), "The question covers the setup")
+    }
+
     // MARK: - Helpers
+
+    private func point(x: CGFloat, y: CGFloat) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
+    /// The pin is the only thing on the map with this size.
+    private func pinFrame() -> CGRect? {
+        app.otherElements["AnnotationContainer"].children(matching: .other).allElementsBoundByIndex
+            .map(\.frame).first { $0.width == 44 && $0.height == 62 && app.frame.intersects($0) }
+    }
 
     private func inLightAndDark(_ body: (String) -> Void) {
         for (appearance, look) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {

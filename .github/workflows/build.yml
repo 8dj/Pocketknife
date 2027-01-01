@@ -95,7 +95,29 @@ jobs:
           xcodebuild test-without-building \
             -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
             -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
+      - name: App tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
+            2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|\*\*" || (tail -40 app.log; exit 1)
+      - name: VPN test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          sudo nohup python3 Tests/Tools/fake-vpn.py > vpn.log 2>&1 &
+          for i in $(seq 10); do grep -q up: vpn.log && break; sleep 1; done
+          cat vpn.log; route -n get 10.7.0.1 | grep interface
+          xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -destination "id=$SIM" \
+            -only-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
+            2>&1 | tee app.log | grep -E "error:|Test Case|\*\*" || (tail -40 app.log; exit 1)
       - name: Screen tests
+        if: ${{ !cancelled() }}
         run: |
           # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
           for try in 1 2 3; do

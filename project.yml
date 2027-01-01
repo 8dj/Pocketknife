@@ -70,6 +70,18 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.8dj.pocketknife.logic-tests
         GENERATE_INFOPLIST_FILE: true
 
+  AppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/App]
+    dependencies:
+      - target: Pocketknife
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.8dj.pocketknife.app-tests
+        GENERATE_INFOPLIST_FILE: true
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Pocketknife/idevice
+
   ScreenTests:
     type: bundle.ui-testing
     platform: iOS
@@ -87,4 +99,4 @@ schemes:
       targets:
         Pocketknife: all
     test:
-      targets: [LogicTests, ScreenTests]
+      targets: [LogicTests, AppTests, ScreenTests]
