@@ -37,6 +37,11 @@ XCTMain([
         ("testALoopIsStopped", CaptureTests.testALoopIsStopped)
     ]),
     testCase([
+        ("testSavingAndRestoring", HomeScreenTests.testSavingAndRestoring),
+        ("testNothingGetsLost", HomeScreenTests.testNothingGetsLost),
+        ("testThePrivacyReport", HomeScreenTests.testThePrivacyReport)
+    ]),
+    testCase([
         ("testOfficeFilesLoseTheirAuthor", FileTests.testOfficeFilesLoseTheirAuthor),
         ("testPicturesInsideDocumentsAreCleaned", FileTests.testPicturesInsideDocumentsAreCleaned),
         ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),

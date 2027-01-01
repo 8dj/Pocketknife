@@ -4,9 +4,9 @@ import SwiftUI
 enum Tool: String, CaseIterable, Identifiable {
     case battery, performance, console, checkup, diagnostics
     case wifi, blocker, traffic, capture
-    case vault, metadata
+    case permissions, vault, metadata
     case photoCleaner, icons
-    case island
+    case island, homeScreen
     case jit, boost
 
     enum Group: String, CaseIterable, Identifiable {
@@ -27,9 +27,9 @@ enum Tool: String, CaseIterable, Identifiable {
         switch self {
         case .battery, .performance, .console, .checkup, .diagnostics: return .device
         case .wifi, .blocker, .traffic, .capture: return .network
-        case .vault, .metadata: return .privacy
+        case .permissions, .vault, .metadata: return .privacy
         case .photoCleaner, .icons: return .media
-        case .island: return .customize
+        case .island, .homeScreen: return .customize
         case .jit, .boost: return .power
         }
     }
@@ -45,11 +45,13 @@ enum Tool: String, CaseIterable, Identifiable {
         case .blocker: return "Ad blocker"
         case .traffic: return "App traffic"
         case .capture: return "Packet capture"
+        case .permissions: return "Permissions"
         case .vault: return "Vault"
         case .metadata: return "Metadata"
         case .photoCleaner: return "Photo cleaner"
         case .icons: return "Icon saver"
         case .island: return "Dynamic Island"
+        case .homeScreen: return "Home Screen"
         case .jit: return "JIT"
         case .boost: return "RAM boost"
         }
@@ -66,11 +68,13 @@ enum Tool: String, CaseIterable, Identifiable {
         case .blocker: return "checkmark.shield"
         case .traffic: return "arrow.up.arrow.down"
         case .capture: return "point.3.connected.trianglepath.dotted"
+        case .permissions: return "hand.raised"
         case .vault: return "lock"
         case .metadata: return "doc.text.magnifyingglass"
         case .photoCleaner: return "mappin.slash"
         case .icons: return "square.grid.2x2"
         case .island: return "platter.filled.top.iphone"
+        case .homeScreen: return "apps.iphone"
         case .jit: return "bolt"
         case .boost: return "memorychip"
         }
@@ -88,11 +92,13 @@ enum Tool: String, CaseIterable, Identifiable {
         case .blocker: BlockerView()
         case .traffic: TrafficView()
         case .capture: CaptureView()
+        case .permissions: PermissionsView()
         case .vault: VaultView()
         case .metadata: MetadataView()
         case .photoCleaner: PhotoCleanerView()
         case .icons: IconsView()
         case .island: IslandToolView()
+        case .homeScreen: HomeScreenView()
         case .jit: JitView()
         case .boost: BoostView()
         }

@@ -78,6 +78,13 @@ enum SimulatedPhone {
         }
     }
 
+    static let layout: HomeLayout = {
+        func app(_ name: String) -> [String: Any] { ["displayIdentifier": "com.example.\(name)", "bundleIdentifier": "com.example.\(name)", "displayName": name] }
+        let folder: [String: Any] = ["displayName": "Games", "listType": "folder", "iconLists": [[app("dice"), app("orbit")]]]
+        let pages: [[Any]] = [[app("quill")], [["gridSize": "medium", "elementType": "widget"], app("kite"), app("harbor"), folder, app("fernly")], [app("kite2"), app("harbor2")]]
+        return HomeLayout(pages)!
+    }()
+
     static let devices = [
         NetworkDevice(address: "192.168.1.1", name: "Router", kind: .router), NetworkDevice(address: "192.168.1.24", name: "This iPhone", kind: .thisPhone),
         NetworkDevice(address: "192.168.1.31", name: "Living room TV", kind: .tv), NetworkDevice(address: "192.168.1.40", name: "Printer", kind: .printer),

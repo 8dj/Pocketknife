@@ -132,6 +132,34 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testPermissions() {
+        open("Permissions") {
+            XCTAssertTrue(wait(for: "6 apps"), "Safari doesn’t ask for anything")
+            XCTAssertTrue(app.buttons["Choose the file"].exists)
+            app.buttons["Camera"].tap()
+            XCTAssertTrue(wait(for: "May ask for camera"))
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kite'")).firstMatch.tap()
+            XCTAssertTrue(wait(for: "“To take pictures”"))
+            XCTAssertTrue(has("Ad networks built in"))
+        }
+    }
+
+    func testHomeScreenBackup() {
+        open("Home Screen", title: "Home Screen backup") {
+            XCTAssertTrue(wait(for: "2 pages"))
+            app.buttons["Back it up"].tap()
+            let name = app.alerts.textFields.firstMatch
+            XCTAssertTrue(name.waitForExistence(timeout: 10))
+            name.typeText(" and more")
+            app.alerts.buttons["Save"].tap()
+            XCTAssertTrue(wait(for: "and more"))
+            app.buttons["Restore"].firstMatch.tap()
+            app.buttons.matching(identifier: "Restore").allElementsBoundByIndex.last?.tap()
+            XCTAssertTrue(wait(for: "Everything is back like"))
+            XCTAssertTrue(has("Before “"), "The layout from before wasn’t saved")
+        }
+    }
+
     func testPacketCapture() {
         open("Packet capture") {
             app.buttons["Start"].tap()

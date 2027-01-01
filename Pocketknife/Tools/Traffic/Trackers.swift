@@ -23,6 +23,21 @@ enum Trackers {
         "gateway.icloud.com", "www.cloudflare.com", "one.one.one.one"
     ]
 
+    /// Companies that do nothing but ads and tracking, so everything under their name counts.
+    private static let domains: Set<String> = [
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "app-measurement.com", "appsflyer.com", "appsflyersdk.com", "adjust.com", "adjust.io",
+        "branch.io", "mixpanel.com", "amplitude.com", "segment.com", "segment.io", "applovin.com", "applvn.com", "unityads.unity3d.com", "vungle.com", "chartboost.com",
+        "pubmatic.com", "scorecardresearch.com", "flurry.com", "ironsrc.mobi", "supersonicads.com", "supersonic.com", "kochava.com", "inmobi.com", "singular.net",
+        "braze.com", "clarity.ms", "adnxs.com", "rubiconproject.com", "bidswitch.net", "criteo.com", "taboola.com", "outbrain.com", "moloco.com", "liftoff.io",
+        "pangle.io", "pangleglobal.com", "smaato.net", "mopub.com", "adcolony.com", "tapjoy.com", "digitalturbine.com", "fyber.com", "casalemedia.com", "openx.net"
+    ]
+
+    static func isTracker(_ host: String) -> Bool {
+        if hosts.contains(host) { return true }
+        let parts = host.split(separator: ".")
+        return parts.indices.contains { domains.contains(parts[$0...].joined(separator: ".")) }
+    }
+
     /// Which tracker each address belongs to. Addresses that an ordinary service also uses prove nothing.
     static func addresses(trackers: [(host: String, addresses: [String])], ordinary: Set<String>) -> [String: String] {
         var owners: [String: String] = [:]
