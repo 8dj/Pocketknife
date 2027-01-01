@@ -20,6 +20,8 @@ final class PlaceSearch: NSObject, ObservableObject, MKLocalSearchCompleterDeleg
         didSet { if text != oldValue { update() } }
     }
     @Published private(set) var suggestions: [Suggestion] = []
+    /// What the suggestions are for. They arrive a little after the typing.
+    private var answeredText = ""
 
     private let completer = MKLocalSearchCompleter()
 
@@ -39,6 +41,17 @@ final class PlaceSearch: NSObject, ObservableObject, MKLocalSearchCompleterDeleg
         }
     }
 
+    /// For the Search key: the first suggestion, or a full search when there is none yet.
+    func bestPlace() async -> Place? {
+        if text == answeredText, let first = suggestions.first { return await place(for: first) }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = text
+        guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else { return nil }
+        let mark = item.placemark
+        let area = [mark.locality ?? mark.administrativeArea, mark.country].compactMap { $0 }.joined(separator: ", ")
+        return Place(name: item.name ?? text, area: area, coordinate: mark.coordinate)
+    }
+
     private func update() {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         completer.cancel()
@@ -46,6 +59,7 @@ final class PlaceSearch: NSObject, ObservableObject, MKLocalSearchCompleterDeleg
             suggestions = []
         } else if let coordinate = Self.coordinate(in: query) {
             suggestions = [Suggestion(title: query, subtitle: "Coordinates", source: .coordinate(coordinate))]
+            answeredText = text
         } else {
             completer.queryFragment = query
         }
@@ -65,6 +79,7 @@ final class PlaceSearch: NSObject, ObservableObject, MKLocalSearchCompleterDeleg
             suggestions = completer.results.prefix(6).map {
                 Suggestion(title: $0.title, subtitle: $0.subtitle, source: .completion($0))
             }
+            if !completer.isSearching { answeredText = text }
         }
     }
 
@@ -74,7 +89,7 @@ final class PlaceSearch: NSObject, ObservableObject, MKLocalSearchCompleterDeleg
 /// Turns a spot on the map into a name people recognise.
 enum PlaceNamer {
     static func place(at coordinate: CLLocationCoordinate2D) async -> Place {
-        var place = Place(name: "Dropped pin", area: "", coordinate: coordinate)
+        var place = Place(name: Place.unnamed, area: "", coordinate: coordinate)
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         guard let mark = try? await CLGeocoder().reverseGeocodeLocation(location).first else { return place }
         let area = [mark.locality ?? mark.administrativeArea, mark.country].compactMap { $0 }

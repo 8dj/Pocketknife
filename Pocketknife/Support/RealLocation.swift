@@ -47,6 +47,10 @@ final class RealLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
             try? await Task.sleep(for: .seconds(3))
             guard !LocationModel.shared.isFaking else { return }
             isFrozen = false
+            // Updates only come after moving, so this asks for a fresh one.
+            guard wantsUpdates else { return }
+            manager.stopUpdatingLocation()
+            start()
         }
     }
 

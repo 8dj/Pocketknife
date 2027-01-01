@@ -19,7 +19,9 @@ struct SettingsView: View {
 
                 SettingsGroup(title: "Location", note: "Stops iOS from ending your fake location when the screen turns off.") {
                     SettingsRow(isLast: true) {
-                        Toggle("Keep running when locked", isOn: $keepRunning).tint(Theme.fill)
+                        Toggle("Keep running when locked", isOn: $keepRunning)
+                            .tint(Theme.fill)
+                            .onChange(of: keepRunning) { LocationModel.shared.keepRunningChanged() }
                     }
                 }
 

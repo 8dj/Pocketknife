@@ -17,4 +17,9 @@ enum Preferences {
     }
 
     static var keepRunning: Bool { UserDefaults.standard.bool(forKey: Key.keepRunning) }
+
+    static var isMapShown: Bool {
+        get { UserDefaults.standard.bool(forKey: Key.mapShown) }
+        set { UserDefaults.standard.set(newValue, forKey: Key.mapShown) }
+    }
 }

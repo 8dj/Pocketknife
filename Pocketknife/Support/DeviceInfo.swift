@@ -36,20 +36,53 @@ enum DeviceInfo {
         return value != 0
     }
 
-    /// True when a VPN tunnel with LocalDevVPN's address range is up.
+    /// True while LocalDevVPN is on. It stands in for this iPhone at `Tunnel.address`, but the address
+    /// it gives itself differs between versions and can be changed, so the way there counts too.
     static var isVPNOn: Bool {
+        let tunnels = ipv4Interfaces().filter { $0.name.hasPrefix("utun") }
+        if tunnels.contains(where: { $0.address >> 16 == 0x0A07 }) { return true } // 10.7.x.x
+        guard let way = interface(towards: Tunnel.address), way.hasPrefix("utun") else { return false }
+        // A VPN that carries everything, like one for privacy, is a different app.
+        return way != interface(towards: "192.0.2.1")
+    }
+
+    private static func ipv4Interfaces() -> [(name: String, address: UInt32)] {
         var list: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&list) == 0, let first = list else { return false }
+        guard getifaddrs(&list) == 0, let first = list else { return [] }
         defer { freeifaddrs(list) }
-        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
-            guard let address = pointer.pointee.ifa_addr,
-                  address.pointee.sa_family == sa_family_t(AF_INET),
-                  String(cString: pointer.pointee.ifa_name).hasPrefix("utun") else { continue }
+        return sequence(first: first, next: { $0.pointee.ifa_next }).compactMap { entry in
+            guard let address = entry.pointee.ifa_addr,
+                  address.pointee.sa_family == sa_family_t(AF_INET) else { return nil }
             let ip = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
                 UInt32(bigEndian: $0.pointee.sin_addr.s_addr)
             }
-            if ip >> 8 == 0x0A0700 { return true } // 10.7.0.x
+            return (String(cString: entry.pointee.ifa_name), ip)
         }
-        return false
+    }
+
+    /// The interface iOS would use to reach an address. Nothing is sent: connecting a UDP socket
+    /// only picks the way out.
+    private static func interface(towards address: String) -> String? {
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        var target = sockaddr_in()
+        target.sin_len = UInt8(length)
+        target.sin_family = sa_family_t(AF_INET)
+        target.sin_port = UInt16(9).bigEndian
+        guard inet_pton(AF_INET, address, &target.sin_addr) == 1 else { return nil }
+        let descriptor = socket(AF_INET, SOCK_DGRAM, 0)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+
+        let didConnect = withUnsafePointer(to: &target) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, length) }
+        }
+        guard didConnect == 0 else { return nil }
+        var local = sockaddr_in()
+        let didRead = withUnsafeMutablePointer(to: &local) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(descriptor, $0, &length) }
+        }
+        guard didRead == 0 else { return nil }
+        let ip = UInt32(bigEndian: local.sin_addr.s_addr)
+        return ipv4Interfaces().first { $0.address == ip }?.name
     }
 }

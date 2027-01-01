@@ -32,20 +32,40 @@ enum Theme {
 
 extension View {
     /// Real Liquid Glass on iOS 26 and later, Apple's blur before that.
+    /// The whole shape takes touches, so they don't fall through to what is behind the glass.
     @ViewBuilder
     func glass(in shape: some InsettableShape, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                .contentShape(shape)
         } else {
             background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                .overlay(shape.strokeBorder(.white.opacity(0.2), lineWidth: 1).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
+                .contentShape(shape)
         }
     }
 
     func card(cornerRadius: CGFloat = 26) -> some View {
         background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+extension View {
+    /// Screens without a navigation bar lose iOS's swipe from the left edge to go back.
+    /// This adds a plain one of its own, because iOS has no supported way to keep its version.
+    func swipeBack(_ goBack: @escaping () -> Void) -> some View {
+        overlay(alignment: .leading) {
+            Color.clear
+                .frame(width: 16)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
+                    if drag.predictedEndTranslation.width > 100, abs(drag.translation.height) < drag.translation.width { goBack() }
+                })
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
     }
 }
 

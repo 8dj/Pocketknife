@@ -27,7 +27,9 @@ struct RoutePlayer {
     init() {}
 
     init(route: [CLLocationCoordinate2D], pace: Pace) {
-        points = RouteGeometry.densify(route, maxStepMeters: 20)
+        // Short steps only matter around turns. A line between continents would be millions of them.
+        let step = max(20, RouteGeometry.totalDistance(route) / 20_000)
+        points = RouteGeometry.densify(route, maxStepMeters: step)
         distances = RouteGeometry.cumulativeDistances(points)
         self.pace = pace
         guard points.count > 1 else { return }
