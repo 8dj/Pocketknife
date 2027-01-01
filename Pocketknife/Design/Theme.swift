@@ -54,7 +54,7 @@ extension View {
 
 extension View {
     /// Screens without a navigation bar lose iOS's swipe from the left edge to go back.
-    /// This adds its own instead of turning iOS's back on, which freezes the app on iOS 26.
+    /// This adds a plain one of its own, because iOS has no supported way to keep its version.
     func swipeBack(_ goBack: @escaping () -> Void) -> some View {
         overlay(alignment: .leading) {
             Color.clear

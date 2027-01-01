@@ -17,8 +17,9 @@ concurrency:
 jobs:
   ipa:
     name: IPA
-    # GitHub cancels jobs when no Apple Silicon Mac is free, so both jobs use Intel ones.
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    # When no Apple Silicon Mac is free for hours, set the repository variable MAC_RUNNER to
+    # macos-26-intel. Those are too slow for the screen tests, but build the app fine.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +62,7 @@ jobs:
 
   tests:
     name: Tests
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26-intel' }}
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

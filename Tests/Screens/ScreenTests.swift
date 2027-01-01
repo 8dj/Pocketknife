@@ -169,14 +169,13 @@ final class ScreenTests: XCTestCase {
         sleep(1)
         tapMap(x: 0.7, y: 0.35)
         if app.staticTexts["Start where?"].waitForExistence(timeout: 3) { tapMap(x: 0.3, y: 0.45) }
-        let start = app.otherElements["Start"].firstMatch
-        XCTAssertTrue(start.waitForExistence(timeout: 10))
-        let before = start.frame
         XCTAssertTrue(app.buttons["Start moving"].waitForExistence(timeout: 30))
+        // The end stays where it was tapped until the map moves to show the whole route.
+        let end = app.otherElements["End"].firstMatch
         var moved = false
         for _ in 0..<8 where !moved {
             sleep(1)
-            moved = abs(start.frame.midY - before.midY) > 15 || abs(start.frame.midX - before.midX) > 15
+            moved = abs(end.frame.midX - app.frame.width * 0.7) > 15 || abs(end.frame.midY - app.frame.height * 0.35) > 15
         }
         XCTAssertTrue(moved, "The map didn’t move to the route")
 
@@ -190,6 +189,8 @@ final class ScreenTests: XCTestCase {
     }
 
     func testSetupComesBeforeTheLocationQuestion() {
+        // An app that is still open asks again as soon as its permission is reset.
+        app.terminate()
         app.resetAuthorizationStatus(for: .location)
         launch(arguments: ["-setupFinished", "NO"])
         XCTAssertTrue(app.staticTexts["Set up Pocketknife"].waitForExistence(timeout: 20))
@@ -206,7 +207,7 @@ final class ScreenTests: XCTestCase {
     /// The pin is the only thing on the map with this size.
     private func pinFrame() -> CGRect? {
         app.otherElements["AnnotationContainer"].children(matching: .other).allElementsBoundByIndex
-            .map(\.frame).first { $0.width == 44 && $0.height == 62 && app.frame.intersects($0) }
+            .map(\.frame).first { abs($0.width - 44) < 1 && abs($0.height - 62) < 1 && app.frame.intersects($0) }
     }
 
     private func inLightAndDark(_ body: (String) -> Void) {
