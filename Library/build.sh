@@ -33,5 +33,6 @@ linux)
   exit 1
   ;;
 esac
-# The header is written while building. Ours has to match it.
-diff -q $SOURCE/ffi/idevice.h Pocketknife/idevice/idevice.h
+# The header is written while building, with other spaces on a Mac. Ours has to say the same.
+trim() { sed 's/[[:space:]]*$//' "$1"; }
+diff <(trim $SOURCE/ffi/idevice.h) <(trim Pocketknife/idevice/idevice.h) | head -40

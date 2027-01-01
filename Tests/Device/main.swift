@@ -19,5 +19,12 @@ XCTMain([
         ("testAFeedThatAnsweredMayPause", asyncTest(DeviceTests.testAFeedThatAnsweredMayPause)),
         ("testLeavingWakesAStuckFeed", asyncTest(DeviceTests.testLeavingWakesAStuckFeed)),
         ("testOpeningAndClosingQuickly", asyncTest(DeviceTests.testOpeningAndClosingQuickly))
+    ]),
+    testCase([
+        ("testOfficeFilesLoseTheirAuthor", FileTests.testOfficeFilesLoseTheirAuthor),
+        ("testPicturesInsideDocumentsAreCleaned", FileTests.testPicturesInsideDocumentsAreCleaned),
+        ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),
+        ("testChecksum", FileTests.testChecksum),
+        ("testMP3", FileTests.testMP3)
     ])
 ])

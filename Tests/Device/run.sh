@@ -10,5 +10,7 @@ mkdir -p "$OUT"
   Pocketknife/Device/{Plist,Tunnel+Services,LiveFeed,InstalledApp,Permission,IconFeed}.swift Pocketknife/Connection/LinkError.swift \
   Pocketknife/Tools/Battery/Battery{Reading,Feed}.swift Pocketknife/Tools/Performance/ProcessLoad.swift \
   Pocketknife/Tools/Console/{LogLine,LogBook}.swift Pocketknife/Tools/Traffic/{TrafficLedger,TrafficFeed,Trackers}.swift \
+  Pocketknife/Tools/Metadata/{HiddenDetail,ZipArchive,OfficeCleaner,MP3Cleaner}.swift \
   -L "${FAKEPHONE:-Tests/FakePhone/target/release}" -lfakephone -lm -lpthread -ldl
-"$OUT/run" "$@"
+python3 Tests/Tools/make-documents.py build/documents stored
+DOCUMENTS=build/documents "$OUT/run" "$@"
