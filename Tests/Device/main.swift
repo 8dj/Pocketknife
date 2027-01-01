@@ -21,6 +21,16 @@ XCTMain([
         ("testOpeningAndClosingQuickly", asyncTest(DeviceTests.testOpeningAndClosingQuickly))
     ]),
     testCase([
+        ("testAttachingIsEnoughOnOlderVersions", DebugTests.testAttachingIsEnoughOnOlderVersions),
+        ("testAnAppGetsItsPages", DebugTests.testAnAppGetsItsPages),
+        ("testManyPagesAtOnce", DebugTests.testManyPagesAtOnce),
+        ("testARefusedAppIsNotLeftFrozen", DebugTests.testARefusedAppIsNotLeftFrozen),
+        ("testAClosedAppEndsIt", DebugTests.testAClosedAppEndsIt),
+        ("testMoreMemory", DebugTests.testMoreMemory),
+        ("testHeartbeat", DebugTests.testHeartbeat),
+        ("testPackets", DebugTests.testPackets)
+    ]),
+    testCase([
         ("testOfficeFilesLoseTheirAuthor", FileTests.testOfficeFilesLoseTheirAuthor),
         ("testPicturesInsideDocumentsAreCleaned", FileTests.testPicturesInsideDocumentsAreCleaned),
         ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),

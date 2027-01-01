@@ -28,25 +28,8 @@ enum TrafficFeed {
         #if targetEnvironment(simulator)
         return SimulatedPhone.processes
         #else
-        return try await Tunnel.run(processNames)
+        return try await Tunnel.run(AppControl.running)
         #endif
-    }
-
-    /// The names of everything that is running, by process number.
-    static func processNames(over tunnel: Tunnel) throws -> [Int: String] {
-        try tunnel.withInstrument(step, open: device_info_new, close: device_info_free) { info in
-            var list: UnsafeMutablePointer<UnsafeMutablePointer<IdeviceRunningProcess>?>?
-            var count: UInt = 0
-            try LinkError.check(step, device_info_running_processes(info, &list, &count))
-            guard let list else { return [:] }
-            defer { device_info_running_processes_free(list, count) }
-            var names: [Int: String] = [:]
-            for index in 0..<Int(count) {
-                guard let process = list[index]?.pointee, let name = process.name else { continue }
-                names[Int(process.pid)] = String(cString: name)
-            }
-            return names
-        }
     }
 }
 

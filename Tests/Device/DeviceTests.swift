@@ -75,7 +75,7 @@ final class DeviceTests: XCTestCase {
         XCTAssertEqual(ledger.ranking[0].places.map(\.address), ["93.184.216.34"])
         XCTAssertEqual(ledger.ranking[1].bytes, 300)
         XCTAssertNil(ledger.users[999], "Pocketknife counted itself")
-        let names = try await Tunnel.run(TrafficFeed.processNames)
+        let names = try await Tunnel.run(AppControl.running)
         XCTAssertEqual(names[420], "Kite")
         XCTAssertEqual(names.count, 4)
     }

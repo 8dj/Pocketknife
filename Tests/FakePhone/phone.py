@@ -2,8 +2,10 @@
 
 Every service gets a port of its own. The list is printed as `name=port` lines, then READY.
 Say `quiet`, `drop`, `deny` or `odd` on standard input to make it misbehave, and `ok` to end that.
+`tell jit` prints what the debugger was asked to do, and so on for everything in STATE.
 """
 import asyncio
+import json
 import plistlib
 import struct
 import sys
@@ -41,7 +43,7 @@ PROCESSES = [
 ]
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c020000000b4944415478da63fcff1f0003030200efbfa7db0000000049454e44ae426082")
 LAYOUT = [[["com.apple.mobilesafari"], [{"displayIdentifier": "com.example.kite", "displayName": "Kite"}, {"displayName": "Games", "listType": "folder", "iconLists": [[{"displayIdentifier": "com.example.dice"}]]}]]]
-STATE = {"layout": [[{"displayIdentifier": "com.apple.mobilesafari"}], [{"displayIdentifier": "com.example.kite"}, {"displayName": "Games", "listType": "folder", "iconLists": [[{"displayIdentifier": "com.example.dice"}]]}]], "unlimited": set()}
+STATE = {"layout": [[{"displayIdentifier": "com.apple.mobilesafari"}], [{"displayIdentifier": "com.example.kite"}, {"displayName": "Games", "listType": "folder", "iconLists": [[{"displayIdentifier": "com.example.dice"}]]}]], "unlimited": [], "running": list(PROCESSES), "beats": 0, "jit": {}}
 
 
 # MARK: the older services, which speak property lists
@@ -161,6 +163,68 @@ async def pcapd(link):
                      packet(310, "MobileSafari", tcp((192, 168, 1, 24), (1, 1, 1, 1), 443, b"y" * 400), 0)):
             await link.write(data)
         await asyncio.sleep(0.05)
+
+
+async def heartbeat(link):
+    while True:
+        await link.write({"Interval": 1, "SupportsSleepyTime": True})
+        assert (await link.read())["Command"] == "Polo"
+        STATE["beats"] += 1
+        await asyncio.sleep(0.05)
+
+
+# MARK: Apple's debugserver, which speaks GDB
+
+def little(value):
+    return struct.pack("<Q", value).hex()
+
+
+async def debugserver(reader, writer):
+    """Has one app that asks for a page of its own, puts code there, and then lets the debugger go."""
+    story = STATE["jit"] = {"attached": None, "left": False, "pages": [], "answer": None, "keeps": False, "sums": True}
+    needs_plus, page = True, 0x105000000
+
+    def stop(command, size, place):
+        registers = {"00": 0, "01": size, "10": command, "20": place}
+        return "T05thread:2203;" + "".join(f"{name}:{little(value)};" for name, value in registers.items()) + "metype:6;"
+
+    stops = iter([stop(1, 0x104000, 0x4000), stop(0, 0, 0x5000)])
+    while True:
+        if (await reader.readexactly(1)) != b"$":
+            continue
+        text = (await reader.readuntil(b"#"))[:-1].decode()
+        given = (await reader.readexactly(2)).decode()
+        if given != f"{sum(text.encode()) % 256:02x}":
+            story["sums"] = False
+        if text == "QStartNoAckMode":
+            answer = "OK"
+        elif text == "QSetDetachOnError:1":
+            story["keeps"], answer = True, "OK"
+        elif text.startswith("vAttach;"):
+            story["attached"] = int(text[8:], 16)
+            answer = "E96" if MOOD["now"] == "deny" else "T11thread:2203;"
+        elif text == "c":
+            answer = "X09" if MOOD["now"] == "odd" else next(stops, "X09")
+        elif text.startswith("m"):
+            answer = "a0013ed4"  # brk #0xf00d
+        elif text.startswith("_M"):
+            answer = f"{page:x}"
+        elif text.startswith("M"):
+            place, rest = text[1:].split(",")
+            story["pages"].append(int(place, 16))
+            answer = "OK" if rest == "1:69" else "E01"
+        elif text.startswith("P"):
+            if text.startswith("P0="):
+                story["answer"] = text[3:19]
+            answer = "OK"
+        elif text == "D":
+            story["left"], answer = True, "OK"
+        else:
+            answer = ""
+        writer.write((b"+" if needs_plus else b"") + b"$" + answer.encode() + b"#" + f"{sum(answer.encode()) % 256:02x}".encode())
+        if text == "QStartNoAckMode":
+            needs_plus = False
+        await writer.drain()
 
 
 # MARK: the instruments service, which speaks DTX
@@ -285,7 +349,7 @@ class DTX:
 
     async def deviceinfo(self, channel, number, selector, _):
         answers = {
-            "runningProcesses": PROCESSES,
+            "runningProcesses": STATE["running"],
             "sysmonProcessAttributes": ["pid", "name", "cpuUsage", "physFootprint", "memResidentSize", "threadCount"],
             "sysmonSystemAttributes": ["physMemSize", "vmUsedCount", "vmFreeCount", "vmCompressorPageCount"],
         }
@@ -324,9 +388,17 @@ class DTX:
 
     async def processcontrol(self, channel, number, selector, arguments):
         if selector.startswith("launchSuspended"):
-            self.send(channel, 777, answering=number, kind=3)
+            # Apps that run already come to the front with the number they have.
+            name = APPS[unarchive_text(arguments[1])]["CFBundleExecutable"]
+            known = [x["pid"] for x in STATE["running"] if x["name"] == name]
+            if not known:
+                STATE["running"] = STATE["running"] + [{"pid": 777, "name": name, "isApplication": True}]
+            self.send(channel, (known or [777])[0], answering=number, kind=3)
+        elif selector == "killPid:":
+            pid = plistlib.loads(arguments[0])["$objects"][1] if isinstance(arguments[0], bytes) else arguments[0]
+            STATE["running"] = [x for x in STATE["running"] if x["pid"] != pid]
         elif selector == "requestDisableMemoryLimitsForPid:":
-            STATE["unlimited"].add(arguments[0])
+            STATE["unlimited"].append(arguments[0])
             self.send(channel, MOOD["now"] != "deny", answering=number, kind=3)
 
     def stop(self):
@@ -339,7 +411,7 @@ class DTX:
 PLIST_SERVICES = {
     "com.apple.mobile.diagnostics_relay.shim.remote": diagnostics, "com.apple.springboardservices.shim.remote": springboard,
     "com.apple.mobile.installation_proxy.shim.remote": installation, "com.apple.os_trace_relay.shim.remote": os_trace,
-    "com.apple.pcapd.shim.remote": pcapd,
+    "com.apple.pcapd.shim.remote": pcapd, "com.apple.mobile.heartbeat.shim.remote": heartbeat,
 }
 
 
@@ -368,6 +440,16 @@ async def main():
 
     services = {name: serve_plists(service) for name, service in PLIST_SERVICES.items()}
     services["com.apple.instruments.dtservicehub"] = serve_dtx
+
+    async def serve_debugger(reader, writer):
+        try:
+            await debugserver(reader, writer)
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    services["com.apple.internal.dt.remote.debugproxy"] = serve_debugger
     for name, accept in services.items():
         server = await asyncio.start_server(accept, "0.0.0.0", 0)
         print(f"{name}={server.sockets[0].getsockname()[1]}")
@@ -375,8 +457,15 @@ async def main():
 
     loop = asyncio.get_running_loop()
     while line := await loop.run_in_executor(None, sys.stdin.readline):
-        MOOD["now"] = line.strip()
-        print(f"mood {MOOD['now']}", flush=True)
+        line = line.strip()
+        if line.startswith("tell "):
+            # What the tests want to know about things only the iPhone can see.
+            print("told", json.dumps(STATE[line[5:]]), flush=True)
+            continue
+        if line == "ok":
+            STATE["running"], STATE["unlimited"] = list(PROCESSES), []
+        MOOD["now"] = line
+        print(f"mood {line}", flush=True)
 
 
 asyncio.run(main())

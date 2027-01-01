@@ -61,6 +61,16 @@ final class FakePhone {
         while let line = nextLine(), line != "mood \(mood)" {}
     }
 
+    /// Something from STATE in phone.py.
+    func tell(_ what: String) -> Any? {
+        input.fileHandleForWriting.write(Data("tell \(what)\n".utf8))
+        while let line = nextLine() {
+            guard line.hasPrefix("told ") else { continue }
+            return try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8), options: .fragmentsAllowed)
+        }
+        return nil
+    }
+
     private func nextLine() -> String? {
         while true {
             if let end = unread.firstIndex(of: "\n") {
