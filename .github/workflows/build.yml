@@ -114,6 +114,7 @@ jobs:
           xcrun simctl bootstatus "$ID"
           xcrun simctl location "$ID" set 35.6595,139.7005
       - name: Build for testing
+        id: build
         run: |
           set -o pipefail
           xcodebuild build-for-testing \
@@ -126,7 +127,7 @@ jobs:
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
       - name: App tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           set -o pipefail
@@ -136,7 +137,7 @@ jobs:
             -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
             2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|CLEANER|NETWORK|\*\*" || (tail -40 app.log; exit 1)
       - name: VPN test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           set -o pipefail
@@ -148,7 +149,7 @@ jobs:
             -only-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
             2>&1 | tee app.log | grep -E "error:|Test Case|\*\*" || (tail -40 app.log; exit 1)
       - name: Screen tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 32
         run: |
           # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
@@ -166,7 +167,7 @@ jobs:
           done
           exit 1
       - name: Without the part that draws the Dynamic Island
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12
         run: Tests/Tools/without-island-part.sh
       - name: Show what was on screen
@@ -199,6 +200,7 @@ jobs:
           xcodebuild -version
       # Before the simulator starts, because a fresh iOS 27 keeps this Mac busy for a long time.
       - name: Build for testing
+        id: build
         timeout-minutes: 20
         run: |
           set -o pipefail
@@ -223,7 +225,7 @@ jobs:
             -only-testing:ScreenTests/IslandTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart 2>&1 \
             | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|\*\*"
       - name: Without it
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12
         run: Tests/Tools/without-island-part.sh
       - name: Show what was on screen
