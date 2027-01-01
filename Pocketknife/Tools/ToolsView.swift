@@ -185,26 +185,24 @@ private struct MapPreview: View {
     let coordinate: CLLocationCoordinate2D?
     let isFake: Bool
     @State private var camera: MapCameraPosition = .automatic
-    /// Follows `coordinate`, gliding between the updates of a route.
     @State private var shown: CLLocationCoordinate2D?
 
     var body: some View {
-        Map(position: $camera, interactionModes: []) {
-            if let coordinate = shown {
-                Annotation("", coordinate: coordinate) {
-                    LocationDot(color: isFake ? Theme.fill : .blue)
+        Map(position: $camera, interactionModes: [])
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
+            .mapControls {}
+            .allowsHitTesting(false)
+            .overlay {
+                // Always the middle of the map, so the map glides under it on a route.
+                if coordinate != nil { LocationDot(color: isFake ? Theme.fill : .blue) }
+            }
+            .onChange(of: coordinate.map { [$0.latitude, $0.longitude] }, initial: true) {
+                defer { shown = coordinate }
+                guard let coordinate else { return }
+                withAnimation(Animation.following(from: shown, to: coordinate)) {
+                    camera = .camera(MapCamera(centerCoordinate: coordinate, distance: 3_000))
                 }
             }
-        }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .mapControls {}
-        .allowsHitTesting(false)
-        .onChange(of: coordinate.map { [$0.latitude, $0.longitude] }, initial: true) {
-            withAnimation(Animation.following(from: shown, to: coordinate)) {
-                shown = coordinate
-                if let coordinate { camera = .camera(MapCamera(centerCoordinate: coordinate, distance: 3_000)) }
-            }
-        }
     }
 }
 
