@@ -85,7 +85,7 @@ struct IconsView: View {
                 try await PhotoSaver.save(pictures: pictures)
                 chosen = []
                 saving = .done(pictures.count)
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(4))
                 if case .done = saving { saving = .idle }
             } catch {
                 saving = .failed(error.localizedDescription)
