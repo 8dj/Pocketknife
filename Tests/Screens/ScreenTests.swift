@@ -62,7 +62,9 @@ final class ScreenTests: XCTestCase {
             XCTAssertTrue(app.buttons["Start moving"].waitForExistence(timeout: 30))
             sleep(4)
             keep("\(look)-route")
-            app.buttons["Save this route"].tap()
+            // It is still saved from the time before when this runs in dark mode.
+            let saveRoute = app.buttons["Save this route"]
+            if saveRoute.exists { saveRoute.tap() }
 
             app.buttons["Saved"].firstMatch.tap()
             XCTAssertTrue(app.staticTexts["Places"].waitForExistence(timeout: 5))

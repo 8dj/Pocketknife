@@ -54,39 +54,18 @@ extension View {
 
 extension View {
     /// Screens without a navigation bar lose iOS's swipe from the left edge to go back.
-    func swipeBack() -> some View { background(SwipeBack()) }
-}
-
-private struct SwipeBack: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
-
-    final class Controller: UIViewController, UIGestureRecognizerDelegate {
-        private weak var gesture: UIGestureRecognizer?
-        private weak var original: UIGestureRecognizerDelegate?
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard let gesture = navigationController?.interactivePopGestureRecognizer, gesture.delegate !== self else { return }
-            original = gesture.delegate
-            self.gesture = gesture
-            gesture.delegate = self
-            gesture.isEnabled = true
+    /// This adds its own instead of turning iOS's back on, which freezes the app on iOS 26.
+    func swipeBack(_ goBack: @escaping () -> Void) -> some View {
+        overlay(alignment: .leading) {
+            Color.clear
+                .frame(width: 16)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
+                    if drag.predictedEndTranslation.width > 100, abs(drag.translation.height) < drag.translation.width { goBack() }
+                })
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
         }
-
-        override func viewDidDisappear(_ animated: Bool) {
-            super.viewDidDisappear(animated)
-            if let gesture, gesture.delegate === self { gesture.delegate = original }
-        }
-
-        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
-        }
-
-        /// Otherwise a map under the finger would move instead.
-        func gestureRecognizer(
-            _ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-        ) -> Bool { true }
     }
 }
 
