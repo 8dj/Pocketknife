@@ -46,6 +46,60 @@ final class FileTests: XCTestCase {
         }
     }
 
+    func testNotesInPDFs() {
+        func photo(_ notes: [(UInt8, String)]) -> [UInt8] {
+            notes.reduce([0xFF, 0xD8] as [UInt8]) { jpeg, note in
+                let text = Array(note.1.utf8), length = text.count + 2
+                return jpeg + [0xFF, note.0, UInt8(length >> 8), UInt8(length & 0xFF)] + text
+            } + [0xFF, 0xDB, 0, 4, 1, 2, 0xFF, 0xD9]
+        }
+        let secrets = ["Nadia", "iPhone 16", "+35.65", "D:2026", "Quartz"]
+        let before = Array("""
+        %PDF-1.3
+        2 0 obj
+        (12 0 obj is not one of these, and neither is /Info)
+        endobj
+        12 0 obj
+        << /Author (Nadia \\(Example\\) >> x) /Producer (iOS Version 26.5 \\(Build 23A1\\) Quartz PDFContext) /CreationDate (D:20261214184207Z00'00') >>
+        endobj
+        112 0 obj
+        << /Length 9 >>
+        endobj
+        3 0 obj
+        << /Filter /DCTDecode >> stream
+
+        """.utf8)
+        let jpeg = photo([(0xE0, "JFIF\0 stays"), (0xE1, "Exif\0\0 iPhone 16"), (0xE1, "http://ns.adobe.com/xap/1.0/\0 +35.65"), (0xED, "Photoshop 3.0\0 Nadia")])
+        let after = Array("\nendstream\nendobj\ntrailer\n<< /Size 13 /Root 11 0 R /Info 12 0 R /ID [ <00> <00> ] >>\nstartxref\n9\n%%EOF\n".utf8)
+        let original = Data(before + jpeg + after)
+        XCTAssertEqual(PDFNotes.inPhotos(original).count, 3)
+        XCTAssertEqual(PDFNotes.facts(in: original).count, 1)
+
+        let clean = PDFNotes.wiped(original)
+        XCTAssertEqual(clean.count, original.count, "Something moved")
+        for secret in secrets {
+            XCTAssertNotNil(original.range(of: Data(secret.utf8)))
+            XCTAssertNil(clean.range(of: Data(secret.utf8)), "Still says \(secret)")
+        }
+        for rest in ["112 0 obj\n<< /Length 9 >>", "(12 0 obj is not one of these, and neither is /Info)", "JFIF\0 stays", "/Info 12 0 R", "12 0 obj\n<< "] {
+            XCTAssertNotNil(clean.range(of: Data(rest.utf8)), "\(rest) is gone")
+        }
+        XCTAssertEqual(clean.suffix(after.count + 8), original.suffix(after.count + 8), "The photo itself changed")
+        XCTAssertEqual(PDFNotes.inPhotos(clean), [])
+        XCTAssertEqual(PDFNotes.facts(in: clean), [])
+        XCTAssertEqual(PDFNotes.wiped(clean), clean)
+        // Part of a bigger piece of data, where the first byte isn't number zero.
+        XCTAssertEqual(PDFNotes.wiped((Data([1, 2, 3]) + original).dropFirst(3)), clean)
+
+        // Cut off or damaged anywhere, it must not crash and never change the size.
+        for place in 0..<original.count {
+            XCTAssertEqual(PDFNotes.wiped(original.prefix(place)).count, place)
+            var damaged = original
+            damaged[place] ^= 0xFF
+            XCTAssertEqual(PDFNotes.wiped(damaged).count, original.count)
+        }
+    }
+
     func testChecksum() {
         XCTAssertEqual(ZipArchive.checksum(of: Data("123456789".utf8)), 0xCBF4_3926)
     }

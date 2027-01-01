@@ -102,14 +102,51 @@ final class CleanerTests: XCTestCase {
         XCTAssertTrue(before.contains { $0.title == "Editing history" })
 
         let clean = try PDFCleaner.clean(original)
-        XCTAssertFalse(try PDFCleaner.details(of: clean).contains { $0.title == "Editing history" })
-        print("CLEANER pdf after: \(try PDFCleaner.details(of: clean).map { "\($0.title)=\($0.value)" })")
+        print("CLEANER pdf after: \(try PDFCleaner.details(of: clean).map { "\($0.title)=\($0.value)" }), table: \(table(of: clean))")
+        XCTAssertEqual(try PDFCleaner.details(of: clean), [])
         for secret in ["Nadia", "Contract", "Some Editor", "xmpmeta"] { XCTAssertNil(clean.range(of: Data(secret.utf8)), "Still says \(secret)") }
         let document = try XCTUnwrap(PDFDocument(data: clean))
         XCTAssertEqual(document.pageCount, 1)
         XCTAssertTrue(document.string?.contains("Hello page") ?? false, "The text is gone: \(document.string ?? "nil")")
         XCTAssertEqual(document.page(at: 0)?.bounds(for: .mediaBox).size, box.size)
         XCTAssertThrowsError(try PDFCleaner.clean(Data("%PDF-nonsense".utf8)))
+    }
+
+    /// The comments in a PDF have names on them, and its photos can have a place.
+    func testCommentsAndPhotosInPDFs() throws {
+        let output = NSMutableData()
+        let context = try XCTUnwrap(CGContext(consumer: XCTUnwrap(CGDataConsumer(data: output)), mediaBox: nil, nil))
+        var box = CGRect(x: 0, y: 0, width: 300, height: 400)
+        context.beginPage(mediaBox: &box)
+        let photo = try XCTUnwrap(CGImage(
+            jpegDataProviderSource: XCTUnwrap(CGDataProvider(data: picture(.jpeg) as CFData)), decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ))
+        context.draw(photo, in: CGRect(x: 20, y: 20, width: 64, height: 64))
+        context.endPage()
+        context.closePDF()
+        let document = try XCTUnwrap(PDFDocument(data: output as Data))
+        let comment = PDFAnnotation(bounds: CGRect(x: 100, y: 300, width: 24, height: 24), forType: .text, withProperties: nil)
+        comment.contents = "Looks good to me"
+        comment.userName = "Nadia Example"
+        comment.modificationDate = Date(timeIntervalSince1970: 1_700_000_000)
+        document.page(at: 0)?.addAnnotation(comment)
+        let original = try XCTUnwrap(document.dataRepresentation()), before = try PDFCleaner.details(of: original)
+        print("CLEANER comments before: \(before.map { "\($0.title)=\($0.value)" })")
+        XCTAssertEqual(before.first { $0.title == "Comments by" }?.value, "Nadia Example")
+
+        let clean = try PDFCleaner.clean(original)
+        XCTAssertEqual(try PDFCleaner.details(of: clean), [])
+        for secret in ["Nadia", "iPhone 16", "D:2023"] { XCTAssertNil(clean.range(of: Data(secret.utf8)), "Still says \(secret)") }
+        let left = try XCTUnwrap(PDFDocument(data: clean)?.page(at: 0))
+        XCTAssertEqual(left.annotations.first?.contents, "Looks good to me", "What a comment says isn’t hidden, so it stays")
+    }
+
+    /// The facts as they are in the file, to see whether iOS still writes them in the open.
+    private func table(of file: Data) -> String {
+        guard let end = file.range(of: Data("/Info".utf8), options: .backwards)?.upperBound,
+              let number = String(decoding: file[end...].prefix(12), as: UTF8.self).split(separator: " ").first,
+              let start = file.range(of: Data("\(number) 0 obj".utf8))?.lowerBound else { return "not found" }
+        return String(String(decoding: file[start...].prefix(260), as: UTF8.self).split(separator: "endobj")[0])
     }
 
     // MARK: - Video

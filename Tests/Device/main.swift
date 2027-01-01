@@ -54,7 +54,8 @@ XCTMain([
         ("testPicturesInsideDocumentsAreCleaned", FileTests.testPicturesInsideDocumentsAreCleaned),
         ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),
         ("testChecksum", FileTests.testChecksum),
-        ("testMP3", FileTests.testMP3)
+        ("testMP3", FileTests.testMP3),
+        ("testNotesInPDFs", FileTests.testNotesInPDFs)
     ]),
     testCase([
         ("testSubnets", LogicTests.testSubnets),

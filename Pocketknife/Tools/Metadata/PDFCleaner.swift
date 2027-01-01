@@ -20,8 +20,15 @@ enum PDFCleaner {
             HiddenDetail(.text, "Subject", optional: text(.subjectAttribute)),
             HiddenDetail(.text, "Keywords", optional: text(.keywordsAttribute))
         ].compactMap { $0 }
+        let writers = Set(comments(in: document).compactMap(\.userName)).filter { !$0.isEmpty }
+        if !writers.isEmpty { found.append(HiddenDetail(.person, "Comments by", writers.sorted().joined(separator: ", "))) }
+        if !PDFNotes.inPhotos(data).isEmpty { found.append(HiddenDetail(.identifier, "Notes in its photos", "Yes")) }
         if hasHistory(data) { found.append(HiddenDetail(.identifier, "Editing history", "Yes")) }
         return found.sorted { $0.kind < $1.kind }
+    }
+
+    private static func comments(in document: PDFDocument) -> [PDFAnnotation] {
+        (0..<document.pageCount).flatMap { document.page(at: $0)?.annotations ?? [] }
     }
 
     /// A second set of notes that programs like Acrobat and Word add. It is often packed, so looking for text isn't enough.
@@ -35,15 +42,20 @@ enum PDFCleaner {
         guard let document = PDFDocument(data: data), !document.isLocked else { throw CleaningError.unreadable }
         let start = Date()
         document.documentAttributes = [:]
-        for attempt in [document.dataRepresentation(), redraw(document)] {
-            if let attempt, isClean(attempt, since: start) { return attempt }
+        // What they say stays, because people can see that.
+        for comment in comments(in: document) { (comment.userName, comment.modificationDate) = (nil, nil) }
+        let attempts: [() -> Data?] = [{ document.dataRepresentation() }, { redraw(document) }]
+        for attempt in attempts {
+            if let result = attempt().map(PDFNotes.wiped), isClean(result, since: start) { return result }
         }
         throw CleaningError.incomplete
     }
 
-    /// iOS writes the date of today and its own name into every PDF it makes. Nothing else may be in there.
+    /// Nothing may be left, except for the date of today and the name of iOS. It writes those into every PDF it makes,
+    /// and wiping them is only possible while it doesn't pack them.
     private static func isClean(_ data: Data, since start: Date) -> Bool {
-        guard let document = PDFDocument(data: data), !hasHistory(data) else { return false }
+        guard let document = PDFDocument(data: data), !hasHistory(data), PDFNotes.inPhotos(data).isEmpty,
+              comments(in: document).allSatisfy({ $0.userName?.isEmpty ?? true }) else { return false }
         return (document.documentAttributes ?? [:]).allSatisfy { key, value in
             switch key as? PDFDocumentAttribute ?? PDFDocumentAttribute(rawValue: key as? String ?? "") {
             // Dates in PDFs have no fractions of a second.
