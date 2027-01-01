@@ -31,6 +31,12 @@ XCTMain([
         ("testPackets", DebugTests.testPackets)
     ]),
     testCase([
+        ("testCapturing", asyncTest(CaptureTests.testCapturing)),
+        ("testOnlyRealPacketsGetThrough", CaptureTests.testOnlyRealPacketsGetThrough),
+        ("testNames", CaptureTests.testNames),
+        ("testALoopIsStopped", CaptureTests.testALoopIsStopped)
+    ]),
+    testCase([
         ("testOfficeFilesLoseTheirAuthor", FileTests.testOfficeFilesLoseTheirAuthor),
         ("testPicturesInsideDocumentsAreCleaned", FileTests.testPicturesInsideDocumentsAreCleaned),
         ("testDamagedFilesAreRefused", FileTests.testDamagedFilesAreRefused),
