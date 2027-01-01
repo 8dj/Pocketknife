@@ -269,7 +269,7 @@ private struct AppPermissionsView: View {
         case "audio": return "plays sound"
         case "location": return "location"
         case "voip": return "calls"
-        case "fetch", "processing": return "loads news"
+        case "fetch", "processing": return "updates itself"
         case "remote-notification": return "wakes for notifications"
         case "bluetooth-central", "bluetooth-peripheral": return "Bluetooth"
         default: return mode

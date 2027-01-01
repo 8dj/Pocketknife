@@ -16,7 +16,14 @@ final class StoriesModel: ObservableObject {
         defer { isLoading = false }
         do {
             owners = StoryFeed.owners(try await Self.ask("/api/v1/feed/reels_tray/"))
-            if owners.isEmpty { problem = "Nobody you follow has a story right now." } else if owner == nil { await open(owners[0]) }
+            if owners.isEmpty {
+                owner = nil
+                stories = []
+                problem = "Nobody you follow has a story right now."
+            } else if !owners.contains(where: { $0.id == owner?.id }) {
+                // Nobody was open yet, or somebody from another account.
+                await open(owners[0])
+            }
         } catch { explain(error) }
     }
 
@@ -136,10 +143,14 @@ private struct StoryPlayer: View {
     let finish: () -> Void
     @State private var index = 0
     @State private var part = 0.0
+    /// Going back from the first one starts it over.
+    @State private var restarts = 0
     @State private var player: AVPlayer?
-    @State private var saving = Saving.idle
+    @State private var isBroken = false
+    /// By story, because saving one goes on while the next ones play.
+    @State private var saves: [String: Saving] = [:]
 
-    private enum Saving: Equatable { case idle, busy, done, failed(String) }
+    private enum Saving: Equatable { case busy, done, failed(String) }
 
     private var story: Story { stories[min(index, stories.count - 1)] }
 
@@ -174,27 +185,32 @@ private struct StoryPlayer: View {
                     Label("Not seen", systemImage: "eye.slash").font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 10).frame(minHeight: 28).background(.black.opacity(0.5), in: Capsule())
                 }
                 Spacer(minLength: 0)
-                if case .failed(let text) = saving { Text(text).font(.footnote).foregroundStyle(.white).multilineTextAlignment(.center) }
+                if let text = trouble { Text(text).font(.footnote).foregroundStyle(.white).multilineTextAlignment(.center) }
                 Button(action: save) {
-                    if saving == .busy { ProgressView().tint(.white) } else { Text(saving == .done ? "Saved to Photos" : "Save this story") }
+                    if saves[story.id] == .busy { ProgressView().tint(.white) } else { Text(saves[story.id] == .done ? "Saved to Photos" : "Save this story") }
                 }
                 .buttonStyle(MainButtonStyle())
-                .disabled(saving == .busy || saving == .done)
+                .disabled(saves[story.id] == .busy || saves[story.id] == .done)
             }
             .padding(14)
         }
         .aspectRatio(9 / 14, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .task(id: index) { await play() }
+        .task(id: [index, restarts]) { await play() }
         .onDisappear {
             player?.pause()
             BackgroundAudioManager.shared.takeSessionBack()
         }
     }
 
+    private var trouble: String? {
+        if case .failed(let text) = saves[story.id] { return text }
+        return isBroken ? "This video didn’t load." : nil
+    }
+
     private func play() async {
         part = 0
-        saving = .idle
+        isBroken = false
         player?.pause()
         player = nil
         if story.media.kind == .video {
@@ -206,24 +222,30 @@ private struct StoryPlayer: View {
         let start = Date.now
         while !Task.isCancelled, part < 1 {
             try? await Task.sleep(for: .milliseconds(50))
+            if player?.currentItem?.status == .failed { return isBroken = true }
             // A video that is still loading doesn't move on.
             let seconds = player.map { $0.currentTime().seconds } ?? Date.now.timeIntervalSince(start)
             part = min(1, max(0, seconds / story.seconds))
             if let player, player.timeControlStatus == .paused, seconds > 0.5, seconds > story.seconds - 0.4 { part = 1 }
         }
-        if !Task.isCancelled, saving != .busy { move(1) }
+        if saves[story.id] == .busy {
+            // It stays until it is saved, and a moment longer to say so.
+            while !Task.isCancelled, saves[story.id] == .busy { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .seconds(2))
+        }
+        if !Task.isCancelled { move(1) }
     }
 
     private func move(_ step: Int) {
         if index + step >= stories.count { return finish() }
-        index = max(0, index + step)
+        if index + step < 0 { restarts += 1 } else { index += step }
     }
 
     private func save() {
-        let media = story.media
-        saving = .busy
+        let story = story
+        saves[story.id] = .busy
         Task {
-            do { try await SaverModel.shared.keep(media, of: owner.name); saving = .done } catch { saving = .failed(error.localizedDescription) }
+            do { try await SaverModel.shared.keep(story.media, of: owner.name); saves[story.id] = .done } catch { saves[story.id] = .failed(error.localizedDescription) }
         }
     }
 }

@@ -18,7 +18,6 @@ final class SaverModel: ObservableObject {
     @Published private(set) var phase = Phase.idle
     @Published private(set) var saved: [SavedMedia]
     private let shelf = SavedMediaShelf()
-    private let keepAwake = KeepAwake(required: true, usesLocation: false)
     private var work: Task<Void, Never>?
 
     private init() { saved = shelf.all() }
@@ -42,6 +41,7 @@ final class SaverModel: ObservableObject {
         phase = .looking
         run {
             let found = try await Self.find(link)
+            try Task.checkCancellation()
             if found.pieces.count == 1, found.pieces[0].count > 1 { self.phase = .asking(found) } else { try await self.load(found) { $0[0] } }
         }
     }
@@ -58,6 +58,8 @@ final class SaverModel: ObservableObject {
     }
 
     private func run(_ job: @escaping () async throws -> Void) {
+        // One of its own, because a job that was cancelled may still be ending.
+        let keepAwake = KeepAwake(required: true, usesLocation: false)
         keepAwake.hold()
         work = Task {
             do { try await job() } catch {
@@ -75,6 +77,7 @@ final class SaverModel: ObservableObject {
         let choices = found.pieces.map(choose), count = choices.count
         for (index, choice) in choices.enumerated() {
             let text = count == 1 ? "Saving…" : "Saving \(index + 1) of \(count)…"
+            try Task.checkCancellation()
             phase = .loading(Double(index) / Double(count), text)
             let file = try await Self.get(choice, from: found) { part in
                 Task { @MainActor in if case .loading = self.phase { self.phase = .loading((Double(index) + part) / Double(count), text) } }
@@ -84,6 +87,7 @@ final class SaverModel: ObservableObject {
             let detail = [found.site == .web ? found.author ?? "Web" : found.site.rawValue, ["Video", "Picture", "Audio"].contains(choice.title) ? nil : choice.title].compactMap { $0 }.joined(separator: " · ")
             saved = try shelf.add(file, title: count == 1 ? found.title : "\(found.title) (\(index + 1))", detail: detail, isSound: choice.kind == .sound)
         }
+        try Task.checkCancellation()
         phase = .done(choices[0].kind == .sound ? "Saved. Photos can’t keep sound, so share it from here." : count == 1 ? "Saved to Photos" : "Saved all \(count) to Photos")
     }
 

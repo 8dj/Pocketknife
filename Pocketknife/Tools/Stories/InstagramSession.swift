@@ -33,19 +33,31 @@ final class InstagramSession: ObservableObject {
     /// Asks what the site itself asks. This only ever reads, so nothing here tells Instagram that a story was watched.
     func ask(_ path: String) async throws -> Loose {
         guard await check() else { throw SaverError.needsLogin("Instagram") }
-        let browser = try await ready()
-        let script = """
-        const answer = await fetch(path, {headers: {'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest'}, credentials: 'include'});
-        return [answer.status, await answer.text()];
-        """
-        guard let result = try await browser.run(script, ["path": path]) as? [Any], let code = (result.first as? NSNumber)?.intValue, let text = result.last as? String else { throw SaverError.failed(0) }
-        let answer = Loose(Data(text.utf8))
+        let (code, text) = try await fetch(path), answer = Loose(Data(text.utf8))
         if answer["message"].text == "login_required" || code == 401 || code == 403 { throw SaverError.needsLogin("Instagram") }
         if let message = answer["message"].text, message.contains("checkpoint") || message.contains("challenge") {
             throw SaverError.refused("Instagram", "Confirm that it’s you. Open Instagram, answer its question, and try again.")
         }
         guard code == 200, answer.exists else { throw SaverError.failed(code) }
         return answer
+    }
+
+    private func fetch(_ path: String) async throws -> (code: Int, text: String) {
+        let script = """
+        const answer = await fetch(path, {headers: {'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest'}, credentials: 'include'});
+        return [answer.status, await answer.text()];
+        """
+        for _ in 0..<2 {
+            let browser = try await ready()
+            if let result = try? await browser.run(script, ["path": path]) as? [Any], let code = (result.first as? NSNumber)?.intValue, let text = result.last as? String {
+                return (code, text)
+            }
+            try Task.checkCancellation()
+            // iOS closes pages that are out of sight when it needs their memory, so the second try gets a new one.
+            browser.close()
+            self.browser = nil
+        }
+        throw URLError(.networkConnectionLost)
     }
 
     /// A small page of Instagram's, so that requests come from there. It has no scripts of its own.
