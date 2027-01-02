@@ -5,7 +5,7 @@ wrong() { echo "error: $1"; problems=1; }
 info() { plutil -extract "$1" raw "$2/Info.plist"; }
 
 echo "Version $(info CFBundleShortVersionString "$APP") ($(info CFBundleVersion "$APP")), iOS $(info MinimumOSVersion "$APP") or later, $(lipo -archs "$APP/Pocketknife")"
-for file in Assets.car universal.js legacy.js maciOS.js Geode.js; do [ -e "$APP/$file" ] || wrong "$file is missing"; done
+[ -e "$APP/Assets.car" ] || wrong "Assets.car is missing"
 PART=$APP/PlugIns/PocketknifeActivity.appex
 for key in CFBundleShortVersionString CFBundleVersion; do
   [ "$(info $key "$APP")" = "$(info $key "$PART")" ] || wrong "The part for the Dynamic Island has another $key, and iOS would refuse it"

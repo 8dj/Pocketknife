@@ -15,8 +15,7 @@ A growing set of iPhone tools in one app. No jailbreak needed.
 **Network**
 - **Wi-Fi check**: speed, delay, and who else is on your Wi-Fi
 - **Ad blocker**: a DNS profile that blocks ads and trackers everywhere
-- **App traffic**: which app talks to whom, right now
-- **Packet capture**: every packet in a `.pcap` file for Wireshark
+- **App traffic**: which app talks to whom, live and as a list to save. Needs one setting for each Wi-Fi
 
 **Privacy**
 - **Permissions**: what each app may ask for, and what it really did, from your App Privacy Report
@@ -32,10 +31,6 @@ A growing set of iPhone tools in one app. No jailbreak needed.
 - **Cards**: your picture as a card, with a double tap on the back of the iPhone
 - **Dynamic Island**: a made-up delivery, ride, flight or song, a timer, a countdown or your own text
 - **Home Screen**: saves the layout and puts it back
-
-**Power user**
-- **JIT**: for emulators and games that are made for it
-- **RAM boost**: lifts the memory limit of an app
 
 ## Requirements
 - iOS 17.4 or later
@@ -71,7 +66,7 @@ Every push is also built by GitHub Actions, which makes two unsigned IPAs:
 Early development. Not tested on every iPhone or iOS version.
 
 ## Credits
-Built on [RouteSim](https://github.com/funeralized/RouteSim) (MIT), [StikDebug](https://github.com/StikDebug/StikDebug) (AGPL-3.0, including its JIT scripts) and [idevice](https://github.com/jkcoxson/idevice) (MIT). Their licenses are in [Licenses](Licenses). [yt-dlp](https://github.com/yt-dlp/yt-dlp) showed how sites describe their videos.
+Built on [RouteSim](https://github.com/funeralized/RouteSim) (MIT), [StikDebug](https://github.com/StikDebug/StikDebug) (AGPL-3.0) and [idevice](https://github.com/jkcoxson/idevice) (MIT). Their licenses are in [Licenses](Licenses). [yt-dlp](https://github.com/yt-dlp/yt-dlp) showed how sites describe their videos.
 
 ## License
 [AGPL-3.0](LICENSE)

@@ -25,10 +25,10 @@ final class AppLibrary: ObservableObject {
         return apps
     }
 
-    /// For showing "Safari" instead of "MobileSafari". Empty when the list can't be read.
+    /// For showing "Safari" instead of "MobileSafari" or "com.apple.mobilesafari". Empty when the list can't be read.
     func namesByExecutable() async -> [String: String] {
         let apps = (try? await load()) ?? []
-        return Dictionary(apps.map { ($0.executable, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return Dictionary(apps.flatMap { [($0.executable, $0.name), ($0.id, $0.name)] }, uniquingKeysWith: { first, _ in first })
     }
 
     private static func list() async throws -> [InstalledApp] {

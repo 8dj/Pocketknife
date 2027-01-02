@@ -13,7 +13,7 @@ struct CreditsView: View {
 
     private let projects = [
         Project(name: "RouteSim", role: "Routes and movement", license: "MIT", url: URL(string: "https://github.com/funeralized/RouteSim")!),
-        Project(name: "StikDebug", role: "Device connection and JIT scripts", license: "AGPL-3.0", url: URL(string: "https://github.com/StikDebug/StikDebug")!),
+        Project(name: "StikDebug", role: "Device connection", license: "AGPL-3.0", url: URL(string: "https://github.com/StikDebug/StikDebug")!),
         Project(name: "idevice", role: "iPhone services library", license: "MIT", url: URL(string: "https://github.com/jkcoxson/idevice")!),
         Project(name: "yt-dlp", role: "How sites describe their videos", license: "Unlicense", url: URL(string: "https://github.com/yt-dlp/yt-dlp")!)
     ]

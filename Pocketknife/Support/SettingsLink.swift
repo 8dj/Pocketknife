@@ -2,7 +2,7 @@ import UIKit
 
 /// iOS has no public links to most pages in Settings, so each tries the closest one that opens.
 enum SettingsLink {
-    enum Page { case profiles, developerMode, privacyReport, thisApp, app(String) }
+    enum Page { case profiles, developerMode, privacyReport, wifi, thisApp, app(String) }
 
     @MainActor
     static func open(_ page: Page) {
@@ -11,6 +11,7 @@ enum SettingsLink {
         case .profiles: addresses = ["App-prefs:General&path=ManagedConfigurationList", "App-prefs:General", "App-prefs:"]
         case .developerMode: addresses = ["App-prefs:Privacy&path=DEVELOPER_MODE", "App-prefs:Privacy", "App-prefs:"]
         case .privacyReport: addresses = ["App-prefs:Privacy&path=PRIVACY_REPORT", "App-prefs:Privacy", "App-prefs:"]
+        case .wifi: addresses = ["App-prefs:WIFI", "App-prefs:"]
         case .thisApp: addresses = []
         case .app(let id): addresses = ["App-prefs:\(id)", "App-prefs:Privacy", "App-prefs:"]
         }

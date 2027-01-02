@@ -53,31 +53,6 @@ enum SimulatedPhone {
         return [LogLine(id: turn, time: .now, process: process, level: level, text: text, subsystem: nil)]
     }
 
-    static func traffic(_ turn: Int) -> [TrafficEvent] {
-        guard turn > 0 else {
-            return [
-                .opened(connection: 1, process: 420, address: "192.0.2.10", port: 443),
-                .opened(connection: 2, process: 420, address: "192.0.2.11", port: 443),
-                .opened(connection: 3, process: 310, address: "198.51.100.7", port: 443)
-            ]
-        }
-        return [
-            .moved(connection: 1, received: UInt64(turn) * 41_000, sent: 900), .moved(connection: 2, received: UInt64(turn) * 2_000, sent: 100),
-            .moved(connection: 3, received: UInt64(turn) * 9_000, sent: 500)
-        ]
-    }
-
-    static func capture(to file: URL) -> AsyncThrowingStream<CaptureState, Error> {
-        try? Data(CaptureFile.head).write(to: file)
-        return feed(every: 0.3) { turn in
-            CaptureState(packets: turn * 41, bytes: UInt64(turn) * 82_000, rows: turn == 0 ? [] : [
-                .init(process: "Kite", host: "ads.example.com", port: 443, kind: "TLS", bytes: UInt64(turn) * 52_000),
-                .init(process: "MobileSafari", host: "www.example.org", port: 443, kind: "QUIC", bytes: UInt64(turn) * 29_000),
-                .init(process: "mDNSResponder", host: "192.0.2.53", port: 53, kind: "DNS", bytes: UInt64(turn) * 1_000)
-            ])
-        }
-    }
-
     static let layout: HomeLayout = {
         func app(_ name: String) -> [String: Any] { ["displayIdentifier": "com.example.\(name)", "bundleIdentifier": "com.example.\(name)", "displayName": name] }
         let folder: [String: Any] = ["displayName": "Games", "listType": "folder", "iconLists": [[app("dice"), app("orbit")]]]
@@ -122,15 +97,10 @@ enum SimulatedPhone {
         NetworkDevice(address: "192.168.1.57", name: "Unknown device", kind: .unknown)
     ]
 
-    static let processes = [420: "Kite", 310: "MobileSafari"]
-
-    static let apps: [InstalledApp] = [
-        ("com.example.kite", "Kite", true), ("com.example.dice", "Dice", false), ("com.example.quill", "Quill", false),
-        ("com.example.harbor", "Harbor", true), ("com.example.fernly", "Fernly", false), ("com.example.orbit", "Orbit", false)
-    ].compactMap { id, name, allowsDebugging in
+    static let apps: [InstalledApp] = ["Kite", "Dice", "Quill", "Harbor", "Fernly", "Orbit"].compactMap { name in
         InstalledApp([
-            "CFBundleIdentifier": id, "CFBundleDisplayName": name, "CFBundleExecutable": name, "ApplicationType": "User",
-            "CFBundleShortVersionString": "1.2", "Entitlements": ["get-task-allow": allowsDebugging],
+            "CFBundleIdentifier": "com.example.\(name.lowercased())", "CFBundleDisplayName": name, "CFBundleExecutable": name,
+            "ApplicationType": "User", "CFBundleShortVersionString": "1.2",
             "NSCameraUsageDescription": "To take pictures", "NSLocationWhenInUseUsageDescription": "For the weather",
             "SKAdNetworkItems": Array(repeating: 0, count: name == "Kite" ? 40 : 0)
         ])

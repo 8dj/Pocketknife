@@ -1,3 +1,4 @@
+import Network
 import XCTest
 
 /// Opens every tool with made-up readings, uses it, and keeps a picture in light and dark.
@@ -53,10 +54,32 @@ final class ToolScreenTests: XCTestCase {
 
     func testTraffic() {
         open("App traffic") {
-            let kite = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Kite'")).firstMatch
+            XCTAssertTrue(wait(for: "One setting first"))
+            XCTAssertTrue(has("http://127.0.0.1:8199"))
+        }
+        open("App traffic", arguments: ["-trafficIsSetUp", "YES"]) {
+            app.buttons["Start"].tap()
+            XCTAssertTrue(wait(for: "Open another app"))
+            // What an app says when it connects.
+            let links = [("example.com", "Kite/12 CFNetwork/3826 Darwin/27.0.0"), ("app-measurement.com", "Kite/12 CFNetwork/3826 Darwin/27.0.0"), ("www.apple.com", "cloudd/1 CFNetwork/3826")].map { host, agent in
+                let link = NWConnection(host: "127.0.0.1", port: 8199, using: .tcp)
+                link.start(queue: .global())
+                link.send(content: Data("CONNECT \(host):443 HTTP/1.1\r\nHost: \(host):443\r\nUser-Agent: \(agent)\r\n\r\n".utf8), completion: .idempotent)
+                return link
+            }
+            defer { links.forEach { $0.cancel() } }
+            let kite = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Kite' AND label CONTAINS '2 places, 1 ad tracker'")).firstMatch
             XCTAssertTrue(kite.waitForExistence(timeout: 15))
+            XCTAssertTrue(has("iCloud"), "cloudd goes by iCloud")
             kite.tap()
-            XCTAssertTrue(wait(for: "192.0.2.10"))
+            XCTAssertTrue(wait(for: "example.com"))
+            XCTAssertTrue(has("Block ad trackers"))
+            app.buttons["Timeline"].tap()
+            XCTAssertTrue(wait(for: "app-measurement.com"))
+            app.buttons["Stop"].tap()
+            XCTAssertTrue(wait(for: "Stopped"))
+            app.buttons["Save the list"].tap()
+            XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15) || app.navigationBars["UIActivityContentView"].exists, "No share sheet")
         }
     }
 
@@ -219,40 +242,6 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
-    func testPacketCapture() {
-        open("Packet capture") {
-            app.buttons["Start"].tap()
-            XCTAssertTrue(wait(for: "ads.example.com:443"))
-            XCTAssertTrue(has("Safari"), "MobileSafari goes by Safari")
-            app.buttons["Stop"].tap()
-            XCTAssertTrue(app.buttons["Save .pcap file"].waitForExistence(timeout: 10))
-        }
-    }
-
-    func testJIT() {
-        open("JIT") {
-            XCTAssertTrue(wait(for: "Kite"))
-            XCTAssertFalse(has("Dice"), "Dice can’t be debugged")
-            let enable = app.buttons.matching(identifier: "Enable")
-            XCTAssertEqual(enable.count, 2)
-            enable.element(boundBy: 0).tap()
-            XCTAssertTrue(wait(for: "JIT is on"))
-            app.buttons["Enable"].tap()
-            XCTAssertTrue(wait(for: "iOS didn’t let the debugger in"), "Harbor says no")
-            app.buttons["Stop"].tap()
-            XCTAssertEqual(app.buttons.matching(identifier: "Enable").count, 2)
-        }
-    }
-
-    func testRAMBoost() {
-        open("RAM boost") {
-            XCTAssertTrue(wait(for: "1.4 GB used"))
-            XCTAssertTrue(has("Not open"))
-            app.buttons.matching(identifier: "Boost").element(boundBy: 0).tap()
-            XCTAssertTrue(wait(for: "Boosted"))
-        }
-    }
-
     func testVault() {
         start()
         openTile("Vault")
@@ -363,8 +352,8 @@ final class ToolScreenTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func start() {
-        app.launchArguments = ["-setupFinished", "YES", "-simulatedPhone", "YES", "-locationMapShown", "NO"]
+    private func start(_ arguments: [String] = []) {
+        app.launchArguments = ["-setupFinished", "YES", "-simulatedPhone", "YES", "-locationMapShown", "NO"] + arguments
         app.launch()
         answerLocation()
     }
@@ -378,10 +367,10 @@ final class ToolScreenTests: XCTestCase {
     }
 
     /// Uses the page in light mode, and only looks at it in dark mode.
-    private func open(_ tile: String, title: String? = nil, _ use: () -> Void) {
+    private func open(_ tile: String, title: String? = nil, arguments: [String] = [], _ use: () -> Void) {
         for (appearance, look) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
             XCUIDevice.shared.appearance = appearance
-            start()
+            start(arguments)
             openTile(tile)
             XCTAssertTrue(app.staticTexts[title ?? tile].waitForExistence(timeout: 10))
             if look == "light" { use() } else { sleep(2) }

@@ -9,10 +9,7 @@ XCTMain([
         ("testFrames", asyncTest(DeviceTests.testFrames)),
         ("testLog", asyncTest(DeviceTests.testLog)),
         ("testOddLogLines", asyncTest(DeviceTests.testOddLogLines)),
-        ("testTraffic", asyncTest(DeviceTests.testTraffic)),
-        ("testOldConnectionsOnlyCountFromNowOn", DeviceTests.testOldConnectionsOnlyCountFromNowOn),
         ("testTheLogBook", DeviceTests.testTheLogBook),
-        ("testNamesOfPlaces", DeviceTests.testNamesOfPlaces),
         ("testApps", asyncTest(DeviceTests.testApps)),
         ("testIcons", asyncTest(DeviceTests.testIcons)),
         ("testALostConnectionIsReported", asyncTest(DeviceTests.testALostConnectionIsReported)),
@@ -28,20 +25,15 @@ XCTMain([
         ("testOpeningAndClosingQuickly", asyncTest(DeviceTests.testOpeningAndClosingQuickly))
     ]),
     testCase([
-        ("testAttachingIsEnoughOnOlderVersions", DebugTests.testAttachingIsEnoughOnOlderVersions),
-        ("testAnAppGetsItsPages", DebugTests.testAnAppGetsItsPages),
-        ("testManyPagesAtOnce", DebugTests.testManyPagesAtOnce),
-        ("testARefusedAppIsNotLeftFrozen", DebugTests.testARefusedAppIsNotLeftFrozen),
-        ("testAClosedAppEndsIt", DebugTests.testAClosedAppEndsIt),
-        ("testMoreMemory", DebugTests.testMoreMemory),
-        ("testHeartbeat", DebugTests.testHeartbeat),
-        ("testPackets", DebugTests.testPackets)
-    ]),
-    testCase([
-        ("testCapturing", asyncTest(CaptureTests.testCapturing)),
-        ("testOnlyRealPacketsGetThrough", CaptureTests.testOnlyRealPacketsGetThrough),
-        ("testNames", CaptureTests.testNames),
-        ("testALoopIsStopped", CaptureTests.testALoopIsStopped)
+        ("testEncryptedConnections", TrafficTests.testEncryptedConnections),
+        ("testPages", TrafficTests.testPages),
+        ("testWhatIsNoRequest", TrafficTests.testWhatIsNoRequest),
+        ("testTheRules", TrafficTests.testTheRules),
+        ("testNamesOfApps", TrafficTests.testNamesOfApps),
+        ("testTheLog", TrafficTests.testTheLog),
+        ("testALongLogForgetsTheOldest", TrafficTests.testALongLogForgetsTheOldest),
+        ("testTheTable", TrafficTests.testTheTable),
+        ("testTrackers", TrafficTests.testTrackers)
     ]),
     testCase([
         ("testSavingAndRestoring", HomeScreenTests.testSavingAndRestoring),

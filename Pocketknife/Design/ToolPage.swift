@@ -166,9 +166,9 @@ struct Problem: Equatable {
     let message: String
     let report: String
 
-    /// `log` is what was going on before it.
-    init(_ error: Error, log: [String]? = nil) {
-        message = error.localizedDescription
+    /// `log` is what was going on before it, and `message` replaces words that say too little.
+    init(_ error: Error, log: [String]? = nil, message: String? = nil) {
+        self.message = message ?? error.localizedDescription
         let history = log.map { "\n" + $0.suffix(60).joined(separator: "\n") } ?? ""
         report = "Pocketknife \(AppInfo.version), \(DeviceInfo.identifier), \(DeviceInfo.system)\n\(String(describing: error))\(history)"
     }

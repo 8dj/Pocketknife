@@ -138,7 +138,7 @@ jobs:
           TEST_RUNNER_DOCUMENTS="$PWD/build/documents" xcodebuild test-without-building \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
-            2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|CLEANER|NETWORK|ISLAND|SAVER|\*\*" || (tail -40 app.log; exit 1)
+            2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|CLEANER|NETWORK|ISLAND|SAVER|TRAFFIC|\*\*" || (tail -40 app.log; exit 1)
       - name: VPN test
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
@@ -162,7 +162,7 @@ jobs:
             if xcodebuild test-without-building \
               -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
-              -only-testing:ScreenTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart -resultBundlePath Tests.xcresult 2>&1 \
+              -only-testing:ScreenTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart -skip-testing:ScreenTests/TrafficSystemTests -resultBundlePath Tests.xcresult 2>&1 \
               | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|failed to initialize|\*\*"; then
               exit 0
             fi
@@ -173,9 +173,23 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12
         run: Tests/Tools/without-island-part.sh
+      # The Simulator uses the Mac's network settings, so this is the setting people make for their Wi-Fi.
+      - name: App traffic with the setting of the system
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          networksetup -listallnetworkservices | tail -n +2 | while read -r service; do sudo networksetup -setautoproxyurl "$service" http://127.0.0.1:8199 || true; done
+          scutil --proxy
+          xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
+            -only-testing:ScreenTests/TrafficSystemTests \
+            2>&1 | tee traffic.log | grep -E "error:|Test Case|\*\*" || { tail -40 traffic.log; FAILED=1; }
+          networksetup -listallnetworkservices | tail -n +2 | while read -r service; do sudo networksetup -setautoproxystate "$service" off || true; done
+          exit ${FAILED:-0}
       - name: Show what was on screen
         if: always()
-        run: awk '/^(SCREEN (light|AT)|SPRINGBOARD)/{p=1} p{print} /^END OF S/{p=0}' test.log without.log || true
+        run: awk '/^(SCREEN (light|AT)|SPRINGBOARD)/{p=1} p{print} /^END OF S/{p=0}' test.log without.log traffic.log || true
       - name: Collect screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots || true

@@ -98,38 +98,6 @@ final class DeviceTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.text == "user action" && $0.level == .normal }, "A level the library doesn’t know")
     }
 
-    func testTraffic() async throws {
-        var ledger = TrafficLedger(ownProcess: 999)
-        for events in try await first(20, of: TrafficFeed.events()) { events.forEach { ledger.add($0) } }
-        XCTAssertEqual(ledger.ranking.map(\.id), [420, 310])
-        XCTAssertEqual(ledger.ranking[0].places.map(\.address), ["93.184.216.34"])
-        XCTAssertEqual(ledger.ranking[1].bytes, 300)
-        XCTAssertNil(ledger.users[999], "Pocketknife counted itself")
-        let names = try await Tunnel.run(AppControl.running)
-        XCTAssertEqual(names[420], "Kite")
-        XCTAssertEqual(names.count, 4)
-    }
-
-    func testOldConnectionsOnlyCountFromNowOn() {
-        var ledger = TrafficLedger(ownProcess: 1)
-        ledger.isListingOldConnections = true
-        ledger.add(.opened(connection: 7, process: 50, address: "8.8.8.8", port: 443))
-        ledger.add(.moved(connection: 7, received: 5_000_000, sent: 0))
-        ledger.isListingOldConnections = false
-        XCTAssertEqual(ledger.totalBytes, 0)
-        ledger.add(.moved(connection: 7, received: 5_000_100, sent: 20))
-        ledger.add(.opened(connection: 8, process: 50, address: "9.9.9.9", port: 443))
-        ledger.add(.moved(connection: 8, received: 30, sent: 0))
-        // The same number again, for a new connection.
-        ledger.add(.moved(connection: 8, received: 10, sent: 0))
-        XCTAssertEqual(ledger.totalBytes, 160)
-        XCTAssertEqual(ledger.ranking.first?.places.map(\.bytes), [120, 40])
-        for address in ["10.7.0.1", "fe80::1", "127.0.0.1", "fd12::1", "ff02::fb", "224.0.0.251", "::1", ""] {
-            XCTAssertFalse(TrafficLedger.isOutside(address), address)
-        }
-        for address in ["192.168.1.1", "17.253.144.10", "2a00:1450:4009::200e"] { XCTAssertTrue(TrafficLedger.isOutside(address), address) }
-    }
-
     func testTheLogBook() {
         func line(_ id: Int, _ process: String, _ text: String, _ level: LogLine.Level = .normal) -> LogLine {
             LogLine(id: id, time: Date(timeIntervalSince1970: 0), process: process, level: level, text: text, subsystem: nil)
@@ -157,24 +125,10 @@ final class DeviceTests: XCTestCase {
         XCTAssertTrue(book.shown.isEmpty && book.processes.isEmpty)
     }
 
-    func testNamesOfPlaces() {
-        XCTAssertEqual(HostName.short("lb-140-82-121-4-fra.github.com"), "github.com")
-        XCTAssertEqual(HostName.short("fra16s52-in-f14.1e100.net"), "Google")
-        XCTAssertEqual(HostName.short("a.b.co.uk"), "b.co.uk")
-        XCTAssertEqual(HostName.short("router"), "router")
-        let owners = Trackers.addresses(
-            trackers: [("t.appsflyer.com", ["1.1.1.1", "2.2.2.2"]), ("an.facebook.com", ["3.3.3.3"])], ordinary: ["3.3.3.3", "2.2.2.2"]
-        )
-        XCTAssertEqual(owners, ["1.1.1.1": "t.appsflyer.com"], "An address that ordinary services use proves nothing")
-        XCTAssertEqual(Set(Trackers.hosts).count, Trackers.hosts.count)
-    }
-
     func testApps() async throws {
         let apps = try await Tunnel.run(InstalledApp.all)
         XCTAssertEqual(apps.map(\.name), ["Dice", "Kite", "Safari"], "Hidden parts of iOS aren’t apps")
         let kite = apps[1]
-        XCTAssertTrue(kite.allowsDebugging)
-        XCTAssertFalse(apps[0].allowsDebugging)
         XCTAssertEqual(kite.adNetworks, 40)
         XCTAssertEqual(kite.permissionTexts["NSCameraUsageDescription"], "For pictures")
         XCTAssertTrue(apps[2].isFromApple)
@@ -195,7 +149,7 @@ final class DeviceTests: XCTestCase {
         let feeds: [(String, () -> AsyncThrowingStream<Void, Error>)] = [
             ("log", { self.ignoringValues(LogFeed.batches(every: 0.05)) }),
             ("processes", { self.ignoringValues(PerformanceFeed.processes(every: 0.1)) }),
-            ("traffic", { self.ignoringValues(TrafficFeed.events()) })
+            ("frames", { self.ignoringValues(PerformanceFeed.frames()) })
         ]
         for (name, feed) in feeds {
             phone.behave("ok")

@@ -8,8 +8,6 @@ struct InstalledApp: Identifiable, Hashable {
     let executable: String
     let version: String?
     let isFromApple: Bool
-    /// Signed so that a debugger may attach, which JIT and RAM boost need.
-    let allowsDebugging: Bool
     /// The sentences the app shows when it asks for something, by their Info.plist key.
     let permissionTexts: [String: String]
     let backgroundModes: [String]
@@ -18,7 +16,7 @@ struct InstalledApp: Identifiable, Hashable {
 
     static let attributes = [
         "CFBundleIdentifier", "CFBundleDisplayName", "CFBundleName", "CFBundleExecutable", "CFBundleShortVersionString",
-        "ApplicationType", "SBAppTags", "Entitlements", "UIBackgroundModes", "SKAdNetworkItems"
+        "ApplicationType", "SBAppTags", "UIBackgroundModes", "SKAdNetworkItems"
     ] + Permission.allKeys
 
     /// Nil for parts of iOS that have no icon on the Home Screen.
@@ -33,8 +31,6 @@ struct InstalledApp: Identifiable, Hashable {
         executable = info["CFBundleExecutable"] as? String ?? ""
         version = info["CFBundleShortVersionString"] as? String
         isFromApple = kind == "System"
-        let rights = info["Entitlements"] as? [String: Any] ?? [:]
-        allowsDebugging = (rights["get-task-allow"] as? NSNumber)?.boolValue ?? (rights["get-task-allow"] as? Bool) ?? false
         permissionTexts = Dictionary(uniqueKeysWithValues: Permission.allKeys.compactMap { key in
             (info[key] as? String).map { (key, $0) }
         })

@@ -11,6 +11,8 @@ final class BackgroundAudioManager {
     private var engine = AVAudioEngine()
     private var player = AVAudioPlayerNode()
     private(set) var isRunning = false
+    /// Unlike `isRunning`, false while something else has the sound, such as a phone call.
+    var isPlaying: Bool { isRunning && engine.isRunning && player.isPlaying }
     private var persistentEnabled = false
     private var activityCount = 0
     private var healthCheckTimer: Timer?
