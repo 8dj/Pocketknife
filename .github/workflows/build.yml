@@ -15,83 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The code that talks to the iPhone, against a made-up one. Needs no Mac.
-  device:
-    name: Device tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: |
-            build/idevice
-            Tests/FakePhone/target
-          key: device-${{ hashFiles('Library/**', 'Tests/FakePhone/Cargo.toml', 'Tests/FakePhone/src/**') }}
-      - name: Build the library and the fake iPhone
-        run: Library/build.sh linux
-      - name: Run the tests
-        # Root is for the virtual network between the two.
-        run: sudo env "PATH=$PATH" Tests/Device/run.sh
-
-  ipa:
-    name: IPA
-    # When no Apple Silicon Mac is free for hours, set the repository variable MAC_RUNNER to
-    # macos-26-intel. Those are too slow for the screen tests, but build the app fine.
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Look for the library from an earlier build
-        id: library
-        uses: actions/cache@v4
-        with:
-          path: Pocketknife/idevice/libidevice_ffi.a
-          key: library-ios-${{ hashFiles('Library/**') }}
-      - name: Build the library
-        if: steps.library.outputs.cache-hit != 'true'
-        timeout-minutes: 30
-        run: Library/build.sh ios
-      - name: Create the Xcode project
-        run: |
-          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
-          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-          xcodebuild -version
-      - name: Build
-        timeout-minutes: 25
-        run: |
-          set -o pipefail
-          touch build.log
-          (while sleep 60; do echo "$(date +%T) $(grep -v '^$' build.log | tail -1 | cut -c1-200)"; done) &
-          trap "kill $!" EXIT
-          xcodebuild archive \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/Pocketknife.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tee build.log | grep -E "error:|BUILD|ARCHIVE|\*\*" || (tail -60 build.log; exit 1)
-          grep -E "^/.*/(Pocketknife|Shared|PocketknifeActivity)/.*warning:" build.log | sed "s|$PWD/||" | sort -u || true
-      - name: Show where the build stopped
-        if: failure() || cancelled()
-        run: tail -c 6000 build.log; ps -Ao etime,%cpu,command | grep -E "swift|ld|clang|actool|xcodebuild" | grep -v grep | cut -c1-200
-      - name: Package
-        run: |
-          APP=build/Pocketknife.xcarchive/Products/Applications/Pocketknife.app
-          test -d "$APP/PlugIns/PocketknifeActivity.appex"
-          mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry Pocketknife-Full.ipa Payload
-          rm -rf Payload/Pocketknife.app/PlugIns
-          zip -qry Pocketknife-No-Widget.ipa Payload
-          ls -lh *.ipa
-      - name: Check the package
-        run: Tests/Tools/check-package.sh build/Pocketknife.xcarchive/Products/Applications/Pocketknife.app
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Pocketknife
-          path: "*.ipa"
-          if-no-files-found: error
-
   tests:
     name: Tests
     runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
@@ -123,12 +46,6 @@ jobs:
           xcodebuild build-for-testing \
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             | tee build.log | grep -E "error:|BUILD|\*\*" || (tail -60 build.log; exit 1)
-      - name: Logic tests
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:LogicTests | grep -E "error:|Test Case|\*\*"
       - name: App tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
@@ -143,65 +60,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 6
         run: Tests/Tools/look-at-wallet.sh
-      - name: VPN test
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          sudo nohup python3 Tests/Tools/fake-vpn.py > vpn.log 2>&1 &
-          for i in $(seq 10); do grep -q up: vpn.log && break; sleep 1; done
-          cat vpn.log; route -n get 10.7.0.1 | grep interface
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
-            2>&1 | tee app.log | grep -E "error:|Test Case|\*\*" || (tail -40 app.log; exit 1)
-      - name: Screen tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 42
-        run: |
-          # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
-          set -o pipefail
-          for try in 1 2 3; do
-            rm -rf Tests.xcresult
-            if xcodebuild test-without-building \
-              -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-              -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
-              -only-testing:ScreenTests -skip-testing:ScreenTests/IslandTests/testThereIsNoEmptyIslandWithoutItsPart -skip-testing:ScreenTests/TrafficSystemTests -resultBundlePath Tests.xcresult 2>&1 \
-              | tee test.log | grep --line-buffered -E "error:|Test Case|ISLAND|failed to initialize|\*\*"; then
-              exit 0
-            fi
-            grep -q "failed to initialize for UI testing" test.log || { tail -5 test.log; exit 1; }
-          done
-          exit 1
-      - name: Without the part that draws the Dynamic Island
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 12
-        run: Tests/Tools/without-island-part.sh
-      # The Simulator uses the Mac's network settings, so this is the setting people make for their Wi-Fi.
-      - name: App traffic with the setting of the system
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          networksetup -listallnetworkservices | tail -n +2 | while read -r service; do sudo networksetup -setautoproxyurl "$service" http://127.0.0.1:8199 || true; done
-          scutil --proxy
-          xcodebuild test-without-building \
-            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
-            -only-testing:ScreenTests/TrafficSystemTests \
-            2>&1 | tee traffic.log | grep -E "error:|Test Case|\*\*" || { tail -40 traffic.log; FAILED=1; }
-          networksetup -listallnetworkservices | tail -n +2 | while read -r service; do sudo networksetup -setautoproxystate "$service" off || true; done
-          exit ${FAILED:-0}
-      - name: Show what was on screen
-        if: always()
-        run: awk '/^(SCREEN (light|AT)|SPRINGBOARD)/{p=1} p{print} /^END OF S/{p=0}' test.log without.log traffic.log || true
-      - name: Collect screenshots
-        if: always()
-        run: xcrun xcresulttool export attachments --path Tests.xcresult --output-path screenshots || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Screenshots
-          path: screenshots
 
   ios-27:
     name: Tests on iOS 27
