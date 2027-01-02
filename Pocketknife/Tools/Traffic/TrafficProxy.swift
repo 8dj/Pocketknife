@@ -198,6 +198,26 @@ final class TrafficProxy: @unchecked Sendable {
         link.site?.cancel()
     }
 
+    /// Asks for the rules, the way iOS does before an app connects.
+    static func answers() async -> Bool {
+        let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: ProxyRules.port)!, using: parameters())
+        defer { connection.cancel() }
+        let answer: Data? = await withCheckedContinuation { continuation in
+            let waiting = Once<Data?, Never>(continuation)
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .failed, .waiting: waiting.answer(.success(nil))
+                default: break
+                }
+            }
+            connection.start(queue: .global())
+            connection.send(content: Data("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), completion: .idempotent)
+            connection.receive(minimumIncompleteLength: ProxyRules.answer.count, maximumLength: 65_536) { data, _, _, _ in waiting.answer(.success(data)) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { waiting.answer(.success(nil)) }
+        }
+        return answer == ProxyRules.answer
+    }
+
     private static func refusal(_ status: String) -> Data {
         Data("HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
     }

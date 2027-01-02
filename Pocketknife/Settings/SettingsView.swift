@@ -27,6 +27,9 @@ struct SettingsView: View {
 
                 SettingsGroup(title: "About") {
                     SettingsRow {
+                        NavigationLink { SelfTestView() } label: { LinkLabel(title: "Test all tools") }
+                    }
+                    SettingsRow {
                         NavigationLink { CreditsView() } label: { LinkLabel(title: "Credits and licenses") }
                     }
                     SettingsRow(isLast: true) {
@@ -126,6 +129,9 @@ enum AppInfo {
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
+
+    /// Tells test builds of the same version apart.
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0" }
 }
 
 enum VPNApp {

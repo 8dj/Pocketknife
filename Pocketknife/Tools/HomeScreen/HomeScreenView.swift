@@ -61,7 +61,7 @@ final class HomeScreenModel: ObservableObject {
 
     static var standardName: String { "Layout of \(Date.now.formatted(.dateTime.day().month()))" }
 
-    private static func read() async throws -> HomeLayout {
+    static func read() async throws -> HomeLayout {
         #if targetEnvironment(simulator)
         return SimulatedPhone.layout
         #else

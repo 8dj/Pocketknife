@@ -97,6 +97,21 @@ final class ScreenTests: XCTestCase {
         }
     }
 
+    /// Everything that only a real iPhone has is made up here, so this is about the page.
+    func testTestingAllTools() {
+        launch(arguments: ["-simulatedPhone", "YES", "-setupFinished", "YES"])
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Test all tools"].waitForExistence(timeout: 10))
+        app.buttons["Test all tools"].tap()
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 5))
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.buttons["Copy report"].waitForExistence(timeout: 120), "It never ends")
+        keep("light-all-tools-tested")
+        XCTAssertTrue(app.staticTexts["Nothing is broken"].exists)
+        app.buttons["Copy report"].tap()
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 5))
+    }
+
     // MARK: - Things that were broken once
 
     func testTheMapOnToolsOpensLocation() {
