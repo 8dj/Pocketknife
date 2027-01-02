@@ -2,10 +2,20 @@ import Foundation
 import Network
 
 /// Finds the port the iPhone's pairing service listens on. It is normally 49152, but
-/// iOS can move it, so the service is looked up first.
+/// iOS can move it, so the service is looked up first. That can take seconds, so a port
+/// that worked is used again until it doesn't work anymore.
 /// Based on StikDebug's RemotePairingPortResolver (AGPL-3.0).
 final class PortFinder {
     static let usual: UInt16 = 49152
+    private static let lock = NSLock()
+    private static var known: UInt16?
+
+    /// Blocks while looking. Never call it on the main thread.
+    static func port() -> UInt16 { lock.withLock { known } ?? find() }
+
+    static func remember(_ port: UInt16) { lock.withLock { known = port } }
+
+    static func forget(_ port: UInt16) { lock.withLock { if known == port { known = nil } } }
 
     private let queue = DispatchQueue(label: "pocketknife.port-finder")
     private let done = DispatchSemaphore(value: 0)
@@ -16,7 +26,7 @@ final class PortFinder {
     private var isFinished = false
 
     /// Blocks for up to `timeout`. Never call it on the main thread.
-    static func find(timeout: TimeInterval = 4) -> UInt16 {
+    private static func find(timeout: TimeInterval = 4) -> UInt16 {
         let finder = PortFinder()
         finder.queue.async { finder.start() }
         _ = finder.done.wait(timeout: .now() + timeout)

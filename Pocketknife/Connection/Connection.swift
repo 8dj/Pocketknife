@@ -20,7 +20,6 @@ final class Connection: ObservableObject {
     @Published private(set) var isPaired = PairingFile.exists
     @Published private(set) var isVPNOn = DeviceInfo.isVPNOn
 
-    private let queue = DispatchQueue(label: "pocketknife.connection", qos: .userInitiated)
     private var attempt: Task<Void, Never>?
     /// What the last check was based on, to notice when the VPN changes after it.
     private var didSeeVPN = false
@@ -41,6 +40,8 @@ final class Connection: ObservableObject {
         let seesVPN = DeviceInfo.isVPNOn
         // A working connection proves the VPN is on, even if it can't be seen.
         if seesVPN || didSeeVPN || state != .ready { isVPNOn = seesVPN }
+        // Nothing gets through the old connection anymore, and nothing says so either.
+        if didSeeVPN, !seesVPN { SharedTunnel.shared.drop() }
         didSeeVPN = seesVPN
         guard isPaired else {
             state = .notPaired
@@ -57,12 +58,13 @@ final class Connection: ObservableObject {
     /// For a new pairing file. A check that is already running still uses the old one.
     func checkAgain() {
         guard let attempt else {
+            SharedTunnel.shared.drop()
             check()
             return
         }
         Task {
             await attempt.value
-            check()
+            checkAgain()
         }
     }
 
@@ -93,11 +95,12 @@ final class Connection: ObservableObject {
         // Coming back to the app shouldn't make a working connection flicker.
         if state != .ready { state = .connecting }
         do {
-            let isInstalled = try await onQueue { try DeveloperImage.isInstalled(over: Tunnel()) }
-            if !isInstalled {
+            if try await !Tunnel.run(DeveloperImage.isInstalled) {
                 state = .installing
                 try await DeveloperImage.downloadIfNeeded()
-                try await onQueue { try DeveloperImage.install(over: Tunnel()) }
+                try await Tunnel.run(DeveloperImage.install)
+                // A connection only knows the services that were there when it was made.
+                SharedTunnel.shared.drop()
             }
             state = .ready
             isVPNOn = true
@@ -105,12 +108,6 @@ final class Connection: ObservableObject {
             NSLog("[Pocketknife] Connection failed: %@", String(describing: error))
             state = .failed(error.localizedDescription)
             isVPNOn = DeviceInfo.isVPNOn
-        }
-    }
-
-    private func onQueue<Value>(_ work: @escaping () throws -> Value) async throws -> Value {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async { continuation.resume(with: Result(catching: work)) }
         }
     }
 }

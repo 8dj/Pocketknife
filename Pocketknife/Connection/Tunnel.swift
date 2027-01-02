@@ -21,7 +21,8 @@ final class Tunnel {
         guard inet_pton(AF_INET, Self.address, &socketAddress.sin_addr) == 1 else {
             throw LinkError(.address, detail: Self.address)
         }
-        socketAddress.sin_port = PortFinder.find().bigEndian
+        let port = PortFinder.port()
+        socketAddress.sin_port = port.bigEndian
 
         var adapter: OpaquePointer?
         var handshake: OpaquePointer?
@@ -34,6 +35,7 @@ final class Tunnel {
             }
         }
         if let error {
+            PortFinder.forget(port)
             if let handshake { rsd_handshake_free(handshake) }
             if let adapter { adapter_free(adapter) }
             throw LinkError(.tunnel, consuming: error)
@@ -45,6 +47,13 @@ final class Tunnel {
         }
         self.adapter = adapter
         self.handshake = handshake
+        PortFinder.remember(port)
+    }
+
+    /// Another pair of handles for the same connection, so that a second thread can use it.
+    init(sharing other: Tunnel) {
+        adapter = adapter_clone(other.adapter)
+        handshake = rsd_handshake_clone(other.handshake)
     }
 
     deinit {

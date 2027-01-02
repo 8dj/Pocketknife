@@ -7,7 +7,7 @@ mkdir -p "$OUT"
 "${SWIFTC:-swiftc}" -g ${SANITIZE:+-sanitize=$SANITIZE} -o "$OUT/run" \
   -I Tests/Device/fakephone -I Pocketknife/idevice \
   Tests/Device/*.swift \
-  Pocketknife/Device/{Plist,Tunnel+Services,LiveFeed,InstalledApp,Permission,IconFeed,AppControl,DebugSession,Heartbeat}.swift Pocketknife/Connection/LinkError.swift \
+  Pocketknife/Device/{Plist,Tunnel+Services,SharedTunnel,LiveFeed,InstalledApp,Permission,IconFeed,AppControl,DebugSession,Heartbeat}.swift Pocketknife/Connection/LinkError.swift \
   Pocketknife/Tools/Battery/Battery{Reading,Feed}.swift Pocketknife/Tools/Performance/ProcessLoad.swift \
   Pocketknife/Tools/Console/{LogLine,LogBook}.swift Pocketknife/Tools/Traffic/{TrafficLedger,TrafficFeed,Trackers}.swift \
   Pocketknife/Tools/Metadata/{HiddenDetail,ZipArchive,OfficeCleaner,MP3Cleaner,PDFNotes,PhotoNotes}.swift \

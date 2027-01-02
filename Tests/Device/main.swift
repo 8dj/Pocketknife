@@ -3,6 +3,7 @@ import XCTest
 XCTMain([
     testCase([
         ("testBattery", asyncTest(DeviceTests.testBattery)),
+        ("testBatteryOnNewerVersions", asyncTest(DeviceTests.testBatteryOnNewerVersions)),
         ("testARefusalIsReported", asyncTest(DeviceTests.testARefusalIsReported)),
         ("testProcesses", asyncTest(DeviceTests.testProcesses)),
         ("testFrames", asyncTest(DeviceTests.testFrames)),
@@ -16,7 +17,13 @@ XCTMain([
         ("testIcons", asyncTest(DeviceTests.testIcons)),
         ("testALostConnectionIsReported", asyncTest(DeviceTests.testALostConnectionIsReported)),
         ("testASilentPhoneIsReported", asyncTest(DeviceTests.testASilentPhoneIsReported)),
-        ("testAFeedThatAnsweredMayPause", asyncTest(DeviceTests.testAFeedThatAnsweredMayPause)),
+        ("testAFeedThatStopsIsReported", asyncTest(DeviceTests.testAFeedThatStopsIsReported)),
+        ("testEverythingSharesOneConnection", asyncTest(DeviceTests.testEverythingSharesOneConnection)),
+        ("testAConnectionThatDiedIsReplaced", asyncTest(DeviceTests.testAConnectionThatDiedIsReplaced)),
+        ("testARefusalIsNoReasonToConnectAgain", asyncTest(DeviceTests.testARefusalIsNoReasonToConnectAgain)),
+        ("testBeingTurnedAway", asyncTest(DeviceTests.testBeingTurnedAway)),
+        ("testEveryoneLearnsThatItFailed", asyncTest(DeviceTests.testEveryoneLearnsThatItFailed)),
+        ("testInTheBackground", asyncTest(DeviceTests.testInTheBackground)),
         ("testLeavingWakesAStuckFeed", asyncTest(DeviceTests.testLeavingWakesAStuckFeed)),
         ("testOpeningAndClosingQuickly", asyncTest(DeviceTests.testOpeningAndClosingQuickly))
     ]),

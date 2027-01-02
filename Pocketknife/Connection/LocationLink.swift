@@ -45,7 +45,7 @@ final class LocationLink: @unchecked Sendable {
     }
 
     private func connect() throws -> OpaquePointer {
-        let tunnel = try Tunnel()
+        let tunnel = try Tunnel.connect()
         // Swift may otherwise let go of it while the library is still using it.
         defer { withExtendedLifetime(tunnel) {} }
         var server: OpaquePointer?

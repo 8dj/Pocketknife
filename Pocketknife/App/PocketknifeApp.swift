@@ -17,6 +17,7 @@ struct PocketknifeApp: App {
                 .tint(Theme.accent)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Connection.shared.check() }
+                    SharedTunnel.shared.setInBackground(phase == .background)
                 }
                 .task {
                     await LiveActivities.endLeftovers()

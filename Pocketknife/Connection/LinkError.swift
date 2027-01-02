@@ -29,6 +29,16 @@ struct LinkError: LocalizedError {
         idevice_error_free(error)
     }
 
+    /// The library's numbers for everything that goes wrong on the way to a service, rather than in it:
+    /// sockets, encryption, sessions and time limits.
+    var mayBeTheConnection: Bool {
+        switch step {
+        case .pairingFile, .address: return false
+        case .tunnel, .silence: return true
+        default: return [1, 3, 16, 17, 19, 109].contains(code)
+        }
+    }
+
     var errorDescription: String? {
         switch step {
         case .pairingFile:

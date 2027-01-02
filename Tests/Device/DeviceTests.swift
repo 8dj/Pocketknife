@@ -5,12 +5,16 @@ import XCTest
 final class DeviceTests: XCTestCase {
     private let phone = FakePhone.shared
 
-    override func setUp() { phone.behave("ok") }
+    override func setUp() {
+        phone.behave("ok")
+        SharedTunnel.patience = 0.1
+        Tunnel.pauses = [0.01, 0.01]
+    }
 
     override func tearDown() {
-        // Every feed has to let go of its tunnel soon after nobody listens anymore.
+        // Every feed has to let go of the connection soon after nobody listens anymore.
         for _ in 0..<60 where Tunnel.alive > 0 { Thread.sleep(forTimeInterval: 0.05) }
-        XCTAssertEqual(Tunnel.alive, 0, "A tunnel stayed open")
+        XCTAssertEqual(Tunnel.alive, 0, "The connection stayed open")
     }
 
     func testBattery() async throws {
@@ -25,6 +29,19 @@ final class DeviceTests: XCTestCase {
         XCTAssertTrue(battery.isCharging)
     }
 
+    /// As iOS 27.2 tells it: other names, other places, and the temperature somewhere else.
+    func testBatteryOnNewerVersions() async throws {
+        phone.behave("newer")
+        let readings = try await first(1, of: BatteryFeed.readings(every: 0.1))
+        let battery = try XCTUnwrap(readings.last)
+        XCTAssertEqual(battery.temperature, 26.69)
+        XCTAssertEqual(battery.fullCharge, 4_650)
+        XCTAssertEqual(battery.designCapacity, 4_830)
+        XCTAssertEqual(battery.health, 96)
+        XCTAssertEqual(battery.percent, 100)
+        XCTAssertTrue(battery.isFull && battery.isPluggedIn && !battery.isCharging)
+    }
+
     func testARefusalIsReported() async throws {
         phone.behave("deny")
         await expectFailure(BatteryFeed.readings(every: 0.1)) { $0.errorDescription?.contains("read the battery") == true }
@@ -33,10 +50,12 @@ final class DeviceTests: XCTestCase {
     func testProcesses() async throws {
         let samples = try await first(3, of: PerformanceFeed.processes(every: 0.1))
         let loads = try XCTUnwrap(samples.last)
-        XCTAssertEqual(loads.map(\.name), ["MobileSafari", "Kite", "kernel_task", "locationd"])
+        XCTAssertEqual(loads.prefix(3).map(\.name), ["MobileSafari", "Kite", "kernel_task"])
+        XCTAssertEqual(loads.count, 604)
         XCTAssertEqual(loads[0].processor, 84)
         XCTAssertEqual(loads[1].memory, 1_500_000_000)
-        XCTAssertEqual(loads[3].processor, 0, "iOS leaves out what it couldn’t measure")
+        XCTAssertEqual(loads.last?.name, "locationd", "iOS leaves out what it couldn’t measure")
+        XCTAssertEqual(samples.first?.first?.processor, 84, "The first measurement has no usage, so it isn’t shown")
     }
 
     func testFrames() async throws {
@@ -53,11 +72,22 @@ final class DeviceTests: XCTestCase {
         XCTAssertEqual(game.level, .normal)
         XCTAssertEqual(game.subsystem, "com.example.kite")
         XCTAssertEqual(game.time.timeIntervalSinceNow, 0, accuracy: 5)
-        let problem = try XCTUnwrap(lines.first { $0.process == "locationd" })
-        XCTAssertEqual(problem.level, .error)
+        let problem = try XCTUnwrap(lines.first { $0.process == "locationd" && $0.level == .error })
         XCTAssertEqual(problem.text, "Couldn’t get a fix é")
         XCTAssertNil(problem.subsystem)
         XCTAssertEqual(lines.first { $0.process == "kernel" }?.level, .debug)
+
+        let activity = try XCTUnwrap(lines.first { $0.text == "CL: Incoming message" })
+        XCTAssertEqual(activity.process, "locationd")
+        XCTAssertEqual(activity.time, Date(timeIntervalSince1970: 1_791_783_934))
+        XCTAssertNil(activity.subsystem)
+        let real = try XCTUnwrap(lines.first { $0.text == "Processing events" })
+        XCTAssertEqual(real.process, "runningboardd")
+        XCTAssertEqual(real.level, .debug)
+        XCTAssertEqual(real.subsystem, "com.apple.runningboard")
+        let long = try XCTUnwrap(lines.first { $0.text.hasPrefix("longlong") })
+        XCTAssertEqual(long.text.count, 80_000)
+        XCTAssertEqual(long.subsystem, "com.example.long")
     }
 
     func testOddLogLines() async throws {
@@ -190,20 +220,105 @@ final class DeviceTests: XCTestCase {
         await expectFailure(PerformanceFeed.processes(every: 0.1)) { $0.errorDescription?.contains("didn’t answer") == true }
     }
 
-    func testAFeedThatAnsweredMayPause() async throws {
-        LiveFeed.patience = 0.5
+    func testAFeedThatStopsIsReported() async throws {
+        LiveFeed.patience = 0.4
         defer { LiveFeed.patience = 20 }
         var count = 0
-        for try await _ in PerformanceFeed.processes(every: 0.1) {
-            count += 1
-            if count == 1 {
-                phone.behave("quiet")
-                try await Task.sleep(for: .seconds(1))
-                phone.behave("ok")
+        do {
+            for try await _ in PerformanceFeed.processes(every: 0.1) {
+                count += 1
+                if count == 8 { phone.behave("quiet") }
             }
-            if count == 3 { break }
+            XCTFail("It ended without saying why")
+        } catch { XCTAssertTrue("\(error)".contains("Nothing after"), "\(error)") }
+        XCTAssertGreaterThanOrEqual(count, 8, "It may take longer than the limit as long as something comes")
+    }
+
+    // MARK: - The shared connection
+
+    func testEverythingSharesOneConnection() async throws {
+        SharedTunnel.patience = 0.6
+        let before = Tunnel.made
+        async let processes = first(5, of: PerformanceFeed.processes(every: 0.1))
+        async let frames = first(5, of: PerformanceFeed.frames())
+        async let apps = Tunnel.run(InstalledApp.all)
+        let (loads, pictures, list) = try await (processes, frames, apps)
+        XCTAssertEqual([loads.count, pictures.count, list.count], [5, 5, 3])
+        // The next tool is quick enough to find it still open.
+        _ = try await first(1, of: BatteryFeed.readings(every: 0.1))
+        XCTAssertEqual(Tunnel.made - before, 1)
+    }
+
+    func testAConnectionThatDiedIsReplaced() async throws {
+        SharedTunnel.patience = 5
+        defer { SharedTunnel.shared.drop() }
+        for use in ["a job", "a feed"] {
+            _ = try await Tunnel.run(InstalledApp.all)
+            let before = Tunnel.made
+            // Nobody tells the app about it, as after a while in the background.
+            try SharedTunnel.shared.use { $0.close() }
+            if use == "a job" {
+                let apps = try await Tunnel.run(InstalledApp.all)
+                XCTAssertEqual(apps.count, 3)
+            } else { _ = try await first(2, of: PerformanceFeed.processes(every: 0.1)) }
+            XCTAssertEqual(Tunnel.made - before, 1, use)
         }
-        XCTAssertEqual(count, 3)
+    }
+
+    func testARefusalIsNoReasonToConnectAgain() async throws {
+        SharedTunnel.patience = 1
+        let before = Tunnel.made
+        let processes = Task { try await first(12, of: PerformanceFeed.processes(every: 0.1)) }
+        try await Task.sleep(for: .milliseconds(300))
+        phone.behave("deny")
+        await expectFailure(BatteryFeed.readings(every: 0.1)) { $0.errorDescription?.contains("read the battery") == true }
+        let samples = try await processes.value
+        XCTAssertEqual(samples.count, 12, "Another tool lost its connection")
+        XCTAssertEqual(Tunnel.made - before, 1)
+    }
+
+    func testBeingTurnedAway() async throws {
+        Tunnel.refuse(2)
+        let apps = try await Tunnel.run(InstalledApp.all)
+        XCTAssertEqual(apps.count, 3)
+        try await Task.sleep(for: .milliseconds(300))
+        Tunnel.refuse(3)
+        do {
+            _ = try await Tunnel.run(InstalledApp.all)
+            XCTFail("It worked")
+        } catch { XCTAssertEqual((error as? LinkError)?.detail, "Connection reset by peer") }
+    }
+
+    /// The ones that waited for a connection share its failure, instead of waiting for one of their own each.
+    func testEveryoneLearnsThatItFailed() async throws {
+        Tunnel.pauses = [0.2, 0.2]
+        Tunnel.refuse(3)
+        let lock = NSLock()
+        var failures = 0
+        // Threads of their own, because a small computer would otherwise start some too late.
+        for _ in 0..<4 {
+            Thread.detachNewThread {
+                let worked = (try? SharedTunnel.shared.use(InstalledApp.all)) != nil
+                lock.withLock { failures += worked ? 0 : 1 }
+            }
+        }
+        for _ in 0..<40 where lock.withLock({ failures }) < 4 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(lock.withLock { failures }, 4)
+        let apps = try await Tunnel.run(InstalledApp.all)
+        XCTAssertEqual(apps.count, 3)
+    }
+
+    func testInTheBackground() async throws {
+        SharedTunnel.patience = 60
+        defer { SharedTunnel.shared.setInBackground(false) }
+        _ = try await Tunnel.run(InstalledApp.all)
+        XCTAssertEqual(Tunnel.alive, 1)
+        SharedTunnel.shared.setInBackground(true)
+        XCTAssertEqual(Tunnel.alive, 0, "It would be dead when the app comes back")
+        // Something that goes on in the background keeps it for as long as it needs it.
+        _ = try await first(3, of: PerformanceFeed.frames())
+        for _ in 0..<40 where Tunnel.alive > 0 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(Tunnel.alive, 0)
     }
 
     /// The reading thread is stuck waiting for a value that never comes. Leaving has to free it.
@@ -214,10 +329,10 @@ final class DeviceTests: XCTestCase {
                 for try await _ in LogFeed.batches(every: 0.02) { self.phone.behave("quiet") }
             }
             try await Task.sleep(for: .seconds(0.6))
-            XCTAssertEqual(Tunnel.alive, 1)
+            XCTAssertGreaterThan(Tunnel.alive, 0)
             reader.cancel()
             _ = await reader.result
-            for _ in 0..<40 where Tunnel.alive > 0 { try await Task.sleep(for: .milliseconds(25)) }
+            for _ in 0..<60 where Tunnel.alive > 0 { try await Task.sleep(for: .milliseconds(25)) }
             XCTAssertEqual(Tunnel.alive, 0, "The feed is still waiting")
         }
     }

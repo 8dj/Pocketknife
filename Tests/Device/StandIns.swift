@@ -9,13 +9,25 @@ final class Tunnel {
     static var services = ""
     private static let counter = NSLock()
     private static var count = 0
-    /// How many tunnels are still open. Each test has to end with none.
+    private static var total = 0
+    private static var refused = 0
+    /// How many are still in use, with every pair of handles. Each test has to end with none.
     static var alive: Int { counter.withLock { count } }
+    /// How many connections were made so far.
+    static var made: Int { counter.withLock { total } }
 
     let adapter: OpaquePointer
     let handshake: OpaquePointer
 
+    /// The next ones get turned away, as iOS does now and then.
+    static func refuse(_ count: Int) { counter.withLock { refused = count } }
+
     init() throws {
+        let isRefused = Self.counter.withLock {
+            defer { Self.refused = max(0, Self.refused - 1) }
+            return Self.refused > 0
+        }
+        if isRefused { throw LinkError(.tunnel, detail: "Connection reset by peer") }
         var adapter: OpaquePointer?
         var handshake: OpaquePointer?
         guard fake_phone_connect(Self.services, &adapter, &handshake), let adapter, let handshake else {
@@ -23,6 +35,15 @@ final class Tunnel {
         }
         self.adapter = adapter
         self.handshake = handshake
+        Self.counter.withLock {
+            Self.count += 1
+            Self.total += 1
+        }
+    }
+
+    init(sharing other: Tunnel) {
+        adapter = adapter_clone(other.adapter)
+        handshake = rsd_handshake_clone(other.handshake)
         Self.counter.withLock { Self.count += 1 }
     }
 
@@ -55,7 +76,7 @@ final class FakePhone {
         atexit { FakePhone.shared.process.terminate() }
     }
 
-    /// `ok`, `quiet`, `drop`, `deny` or `odd`.
+    /// `ok`, `quiet`, `drop`, `deny`, `odd` or `newer`.
     func behave(_ mood: String) {
         input.fileHandleForWriting.write(Data("\(mood)\n".utf8))
         while let line = nextLine(), line != "mood \(mood)" {}

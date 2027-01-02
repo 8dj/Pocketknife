@@ -26,16 +26,25 @@ final class FeedRunner: ObservableObject {
     /// Ends when the task around it is cancelled or something goes wrong.
     func run<Value>(_ feed: () -> AsyncThrowingStream<Value, Error>, receive: (Value) -> Void) async {
         if problem != nil { phase = .waiting }
-        do {
-            try await Connection.shared.requireReady()
-            for try await value in feed() {
-                receive(value)
-                if phase != .live { phase = .live }
+        while true {
+            var start: Date?
+            do {
+                try await Connection.shared.requireReady()
+                for try await value in feed() {
+                    receive(value)
+                    if start == nil { (start, phase) = (.now, .live) }
+                }
+                return
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                NSLog("[Pocketknife] A feed failed: %@", String(describing: error))
+                // What worked for a while can break, for example when the Wi-Fi changes. That gets another try.
+                if let start, start.timeIntervalSinceNow < -10 { continue }
+                phase = .failed(Problem(error))
+                // The rest of the app should know as well when it is more than this one feed.
+                if (error as? LinkError)?.mayBeTheConnection == true { Connection.shared.check() }
+                return
             }
-        } catch {
-            guard !Task.isCancelled, !(error is CancellationError) else { return }
-            NSLog("[Pocketknife] A feed failed: %@", String(describing: error))
-            phase = .failed(Problem(error))
         }
     }
 }

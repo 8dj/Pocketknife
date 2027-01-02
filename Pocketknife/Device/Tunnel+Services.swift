@@ -4,13 +4,35 @@ import idevice
 extension Tunnel {
     typealias Failure = UnsafeMutablePointer<IdeviceFfiError>
 
-    /// Runs one job over a tunnel of its own, away from the main thread.
+    /// How long to wait before each new attempt. Shorter in tests.
+    static var pauses: [TimeInterval] = [0.6, 1.5]
+
+    /// Connects, and tries again when iOS turned it away. That happens now and then, mostly right after another
+    /// connection, and a moment later it works.
+    static func connect() throws -> Tunnel {
+        for pause in pauses {
+            let start = ProcessInfo.processInfo.systemUptime
+            do { return try Tunnel() } catch let error as LinkError {
+                // What took long ran into a time limit, and would do that again.
+                guard error.mayBeTheConnection, DeviceInfo.isVPNOn, ProcessInfo.processInfo.systemUptime - start < 4 else { throw error }
+                Thread.sleep(forTimeInterval: pause)
+            }
+        }
+        return try Tunnel()
+    }
+
+    /// Runs one job over the shared connection, away from the main thread.
     static func run<Value>(_ job: @escaping (Tunnel) throws -> Value) async throws -> Value {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try job(Tunnel()) })
+                continuation.resume(with: Result { try SharedTunnel.shared.use(job) })
             }
         }
+    }
+
+    /// Whether anything still answers over it. Asks a service that every iPhone has.
+    var isAlive: Bool {
+        (try? with(.service("answer"), open: lockdownd_connect_rsd, close: lockdownd_client_free) { _ in }) != nil
     }
 
     /// Opens one of the iPhone's services for the length of `body`.
