@@ -1,5 +1,6 @@
 import ActivityKit
 import MapKit
+import Network
 import SwiftUI
 import XCTest
 @testable import Pocketknife
@@ -220,6 +221,35 @@ final class NetworkTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(result.ping), 0)
         XCTAssertGreaterThan(try XCTUnwrap(result.download), 1)
         XCTAssertGreaterThan(try XCTUnwrap(result.upload), 1)
+    }
+
+    /// With a made-up printer on this machine.
+    func testDevicesOnTheWifi() async throws {
+        let printer = try NWListener(using: .tcp)
+        printer.service = .init(name: "Test printer", type: "_ipp._tcp")
+        printer.newConnectionHandler = { $0.start(queue: .main) }
+        printer.start(queue: .main)
+        defer { printer.cancel() }
+        // Another address than the real one, because a device doesn't find itself.
+        let wifi = try XCTUnwrap(Subnet(address: "10.99.0.2", mask: "255.255.255.252"))
+        var found: [NetworkDevice] = []
+        for await devices in NetworkScanner.devices(on: wifi) { found = devices }
+        print("NETWORK devices: \(found.map { "\($0.name), \($0.address), \($0.kind)" })")
+        XCTAssertEqual(found.first?.address, "10.99.0.2")
+        XCTAssertEqual(found.first?.kind, .thisPhone)
+        XCTAssertEqual(found.first { $0.name == "Test printer" }?.kind, .printer)
+    }
+
+    /// The ad blocker's own little website.
+    func testTheProfileIsHandedOver() async throws {
+        let profile = try BlockProfile.ads.data(), server = ProfileServer(profile: profile)
+        let address = try await server.start()
+        defer { server.stop() }
+        for _ in 0..<2 {
+            let (data, answer) = try await URLSession.shared.data(from: address)
+            XCTAssertEqual(data, profile)
+            XCTAssertEqual(answer.mimeType, "application/x-apple-aspen-config")
+        }
     }
 }
 

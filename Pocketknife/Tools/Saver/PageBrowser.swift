@@ -5,7 +5,7 @@ import WebKit
 @MainActor
 final class PageBrowser: NSObject, WKNavigationDelegate {
     /// Sites give computers a page that works in a browser, and iPhones one that wants their app.
-    static let desktop = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
+    nonisolated static let desktop = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"
 
     private let view: WKWebView
     private var failure: Error?

@@ -19,22 +19,13 @@ final class ProfileServer: @unchecked Sendable {
         self.listener = listener
         listener.newConnectionHandler = { [weak self] in self?.serve($0) }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
-            var isWaiting = true
-            listener.stateUpdateHandler = { [queue] state in
-                dispatchPrecondition(condition: .onQueue(queue))
-                guard isWaiting else { return }
+            let waiting = Once(continuation)
+            listener.stateUpdateHandler = { state in
                 switch state {
-                case .ready:
-                    isWaiting = false
-                    continuation.resume(returning: listener.port?.rawValue ?? 0)
-                case .failed(let error):
-                    isWaiting = false
-                    continuation.resume(throwing: error)
-                case .cancelled:
-                    isWaiting = false
-                    continuation.resume(throwing: CancellationError())
-                default:
-                    break
+                case .ready: waiting.answer(.success(listener.port?.rawValue ?? 0))
+                case .failed(let error): waiting.answer(.failure(error))
+                case .cancelled: waiting.answer(.failure(CancellationError()))
+                default: break
                 }
             }
             listener.start(queue: queue)

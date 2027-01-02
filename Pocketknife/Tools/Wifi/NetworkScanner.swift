@@ -87,15 +87,13 @@ enum NetworkScanner {
         let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
         defer { monitor.cancel() }
         return await withCheckedContinuation { continuation in
-            var isWaiting = true
+            let waiting = Once(continuation)
             monitor.pathUpdateHandler = { path in
-                guard isWaiting else { return }
-                isWaiting = false
                 let addresses = path.gateways.compactMap { endpoint -> String? in
                     guard case .hostPort(.ipv4(let address), _) = endpoint else { return nil }
                     return "\(address)".components(separatedBy: "%").first
                 }
-                continuation.resume(returning: addresses.first)
+                waiting.answer(.success(addresses.first))
             }
             monitor.start(queue: DispatchQueue(label: "pocketknife.gateway"))
         }
@@ -152,16 +150,13 @@ enum NetworkScanner {
         let browser = NWBrowser(for: .bonjour(type: type, domain: nil), using: NWParameters())
         let found: [(NWEndpoint, String)] = await withCheckedContinuation { continuation in
             let queue = DispatchQueue(label: "pocketknife.browser")
-            var endpoints: [(NWEndpoint, String)] = []
-            browser.browseResultsChangedHandler = { results, _ in
-                endpoints = results.compactMap { result in
+            browser.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 3) {
+                let endpoints = browser.browseResults.compactMap { result -> (NWEndpoint, String)? in
                     guard case .service(let name, _, _, _) = result.endpoint else { return nil }
                     // Speakers put their hardware number in front: "A1B2C3@Living room".
                     return (result.endpoint, name.components(separatedBy: "@").last ?? name)
                 }
-            }
-            browser.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + 3) {
                 browser.cancel()
                 continuation.resume(returning: endpoints)
             }
@@ -179,13 +174,10 @@ enum NetworkScanner {
         (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
         let connection = NWConnection(to: endpoint, using: parameters)
         return await withCheckedContinuation { continuation in
-            let queue = DispatchQueue(label: "pocketknife.resolve")
-            var isWaiting = true
-            func finish(_ address: String?) {
-                guard isWaiting else { return }
-                isWaiting = false
+            let queue = DispatchQueue(label: "pocketknife.resolve"), waiting = Once(continuation)
+            @Sendable func finish(_ address: String?) {
+                waiting.answer(.success(address))
                 connection.cancel()
-                continuation.resume(returning: address)
             }
             connection.stateUpdateHandler = { state in
                 switch state {
