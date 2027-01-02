@@ -195,7 +195,9 @@ private struct StoryPlayer: View {
             }
             .padding(14)
         }
-        .aspectRatio(9 / 14, contentMode: .fit)
+        // As tall as fits below the faces, so the button is never behind the tab bar.
+        .frame(maxWidth: .infinity)
+        .containerRelativeFrame(.vertical) { height, _ in max(380, height - 176) }
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .task(id: [index, restarts]) { await play() }
         .onDisappear {

@@ -163,6 +163,7 @@ final class ToolScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Story by the.trail"].waitForExistence(timeout: 10))
         XCTAssertTrue(wait(for: "Not seen"))
         keep("Stories")
+        XCTAssertLessThan(app.buttons["Save this story"].frame.maxY, app.tabBars.firstMatch.frame.minY, "The button is behind the tab bar")
         app.buttons["Save this story"].tap()
         // Stories move on quickly, and the list stays.
         sleep(4)
