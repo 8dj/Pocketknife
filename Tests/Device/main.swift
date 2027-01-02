@@ -36,6 +36,14 @@ XCTMain([
         ("testTrackers", TrafficTests.testTrackers)
     ]),
     testCase([
+        ("testReadingACertificate", PassTests.testReadingACertificate),
+        ("testOtherFiles", PassTests.testOtherFiles),
+        ("testBrokenCertificates", PassTests.testBrokenCertificates),
+        ("testTheRequest", PassTests.testTheRequest),
+        ("testAPass", PassTests.testAPass),
+        ("testNumbersInNames", PassTests.testNumbersInNames)
+    ]),
+    testCase([
         ("testSavingAndRestoring", HomeScreenTests.testSavingAndRestoring),
         ("testNothingGetsLost", HomeScreenTests.testNothingGetsLost),
         ("testThePrivacyReport", HomeScreenTests.testThePrivacyReport)

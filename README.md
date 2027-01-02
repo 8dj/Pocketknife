@@ -28,7 +28,8 @@ A growing set of iPhone tools in one app. No jailbreak needed.
 - **Media saver**: videos and pictures from links, and Instagram stories without being seen
 
 **Customize**
-- **Cards**: your picture as a card, with a double tap on the back of the iPhone
+- **Cards**: your picture as a card, with a double tap on the back of the iPhone, and in Apple Wallet if you have a
+  certificate for it (Apple only gives those to paid developer accounts)
 - **Dynamic Island**: a made-up delivery, ride, flight or song, a timer, a countdown or your own text
 - **Home Screen**: saves the layout and puts it back
 

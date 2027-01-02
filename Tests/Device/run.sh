@@ -11,6 +11,7 @@ mkdir -p "$OUT"
   Pocketknife/Tools/Battery/Battery{Reading,Feed}.swift Pocketknife/Tools/Performance/ProcessLoad.swift \
   Pocketknife/Tools/Console/{LogLine,LogBook}.swift Pocketknife/Tools/Traffic/{ProxyRequest,AgentName,TrafficLog,Trackers}.swift \
   Pocketknife/Tools/Metadata/{HiddenDetail,ZipArchive,OfficeCleaner,MP3Cleaner,PDFNotes,PhotoNotes}.swift \
+  Pocketknife/Tools/Cards/Wallet/{DER,PassCertificate,PassRequest,PassFile}.swift \
   Pocketknife/Tools/HomeScreen/{HomeLayout,SavedLayouts}.swift Pocketknife/Tools/Permissions/PrivacyReport.swift \
   Pocketknife/Tools/Saver/{MediaLink,FoundMedia}.swift Pocketknife/Tools/Stories/StoryFeed.swift Pocketknife/Tools/Blocker/BlockProfile.swift Pocketknife/Tools/Wifi/NetworkMath.swift \
   -L "${FAKEPHONE:-Tests/FakePhone/target/release}" -lfakephone -lm -lpthread -ldl

@@ -202,6 +202,12 @@ final class ToolScreenTests: XCTestCase {
         pickAPhoto()
         XCTAssertTrue(app.buttons["Card"].waitForExistence(timeout: 15))
         keep("Cards")
+        // Without a certificate the button explains what it needs.
+        app.buttons["Add to Apple Wallet"].tap()
+        XCTAssertTrue(wait(for: "One certificate first"))
+        keep("Apple Wallet")
+        app.buttons["Save request"].tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 20) || app.navigationBars["UIActivityContentView"].exists, "No share sheet")
         // The way a shortcut opens it, from anywhere.
         XCUIDevice.shared.press(.home)
         XCUIDevice.shared.system.open(URL(string: "pocketknife://card")!)
@@ -240,6 +246,30 @@ final class ToolScreenTests: XCTestCase {
             XCTAssertTrue(wait(for: "Everything is back like"))
             XCTAssertTrue(has("Before “"), "The layout from before wasn’t saved")
         }
+    }
+
+    /// With a certificate that only the Simulator takes.
+    func testAddingACardToWallet() {
+        start(["-simulatedWallet", "YES"])
+        openTile("Cards")
+        XCTAssertTrue(wait(for: "Drop your picture"))
+        app.buttons["Drop your picture"].tap()
+        pickAPhoto()
+        XCTAssertTrue(app.buttons["Card"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Apple Wallet certificate"].exists)
+        app.buttons["Add to Apple Wallet"].tap()
+        sleep(8)
+        keep("Wallet sheet")
+        let add = app.buttons.matching(NSPredicate(format: "label IN {'Add', 'Hinzufügen'}")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "Wallet didn’t ask")
+        add.tap()
+        XCTAssertTrue(app.buttons["Show in Wallet"].waitForExistence(timeout: 20), "It isn’t in Wallet")
+        keep("Card in Wallet")
+        app.buttons["Show in Wallet"].tap()
+        let wallet = XCUIApplication(bundleIdentifier: "com.apple.Passbook")
+        XCTAssertTrue(wallet.wait(for: .runningForeground, timeout: 20), "Wallet doesn’t open")
+        sleep(4)
+        print("SCREEN light-Wallet itself\n\(wallet.debugDescription)\nEND OF SCREEN")
     }
 
     func testVault() {

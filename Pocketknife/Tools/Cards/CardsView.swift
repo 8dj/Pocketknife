@@ -4,11 +4,14 @@ import SwiftUI
 
 struct CardsView: View {
     @ObservedObject private var model = CardsModel.shared
+    @ObservedObject private var wallet = WalletModel.shared
     @State private var picked: PhotosPickerItem?
     @State private var isPicking = false
     @State private var leaving: CardsModel.Card?
     @State private var isAskingToDelete = false
     @State private var isDropping = false
+    @State private var isSettingUpWallet = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ToolPage(title: "Cards") {
@@ -25,13 +28,19 @@ struct CardsView: View {
                     .accessibilityLabel("Card")
                     .accessibilityHint("Shows it in full size")
                     .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { leaving = card; isAskingToDelete = true } }
+                    if WalletModel.isThere { walletButton(card) }
                 }
             }
             if let problem = model.problem { Label(problem, systemImage: "exclamationmark.circle.fill").foregroundStyle(Theme.warning).padding(.horizontal, 6) }
             StepList(title: "Open it with a double tap on the back", steps: [
                 "Open Settings, then **Accessibility**, **Touch**, **Back Tap**.", "Choose **Double Tap**.", "Pick **Show my card** under Shortcuts."
             ])
-            FinePrint("Tap a card to show it, hold it to delete it. Only Apple and companies with a certificate can put cards into Wallet, so yours stay here.")
+            if WalletModel.isThere, wallet.certificate != nil {
+                Button { isSettingUpWallet = true } label: { LinkLabel(title: "Apple Wallet certificate").padding(.horizontal, 20) }
+                    .buttonStyle(.plain)
+                    .card()
+            }
+            FinePrint("Tap a card to show it, hold it to delete it.")
         } buttons: {
             if !model.cards.isEmpty { GlassRoundButton(symbol: "plus", label: "Add a card") { isPicking = true } }
         }
@@ -46,7 +55,36 @@ struct CardsView: View {
             Task { if let data = try? await item.loadTransferable(type: Data.self) { withAnimation { model.add(data) } } else { model.problem = "iOS didn’t hand over the picture." } }
         }
         .confirmationDialog("Delete this card?", isPresented: $isAskingToDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { if let leaving { withAnimation { model.delete(leaving) } } }
+            Button("Delete", role: .destructive) {
+                guard let leaving else { return }
+                withAnimation { model.delete(leaving) }
+                wallet.forget(leaving.id)
+            }
+        }
+        .navigationDestination(isPresented: $isSettingUpWallet) { WalletView() }
+        // Cards can be taken out of Wallet meanwhile.
+        .task(id: scenePhase) { if scenePhase == .active { await wallet.refresh() } }
+        .sheet(item: $wallet.offer, onDismiss: { Task { await wallet.refresh() } }) { WalletSheet(controller: $0.controller).ignoresSafeArea() }
+    }
+
+    @ViewBuilder
+    private func walletButton(_ card: CardsModel.Card) -> some View {
+        Group {
+            if let link = wallet.added[card.id] {
+                Button { UIApplication.shared.open(link) } label: { Label("Show in Wallet", systemImage: "checkmark.circle.fill") }
+                    .buttonStyle(MainButtonStyle(tint: Theme.chip, label: Theme.text))
+            } else if wallet.making == card.id {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 50)
+            } else {
+                AddToWalletButton { if wallet.certificate == nil { isSettingUpWallet = true } else { Task { await wallet.add(card) } } }
+                    .frame(height: 50)
+            }
+        }
+        .frame(maxWidth: card.isTall ? 250 : .infinity)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 8)
+        if let failure = wallet.failure, failure.card == card.id {
+            ProblemCard(problem: failure.problem) { Task { await wallet.add(card) } }
         }
     }
 

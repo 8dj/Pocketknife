@@ -57,6 +57,17 @@ struct ZipArchive {
         }
     }
 
+    /// A new one, with nothing compressed.
+    init(files: [(name: String, content: Data)]) {
+        entries = files.map { file in
+            // Bit 11 says that the names are UTF-8.
+            Entry(
+                name: file.name, rawName: Data(file.name.utf8), flags: 1 << 11, method: 0, checksum: Self.checksum(of: file.content),
+                size: file.content.count, packed: file.content, attributes: 0
+            )
+        }
+    }
+
     /// Writes it out again, without the times at which the files were changed.
     func data() -> Data {
         var output = Writer(), list = Writer()
