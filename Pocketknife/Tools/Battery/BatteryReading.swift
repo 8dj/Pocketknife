@@ -38,10 +38,11 @@ struct BatteryReading: Equatable {
         isCharging = flag("IsCharging")
         isPluggedIn = flag("ExternalConnected")
         isFull = flag("FullyCharged")
-        fullCharge = number("NominalChargeCapacity") ?? number("AppleRawMaxCapacity")
+        // What it is called depends on the iOS version.
+        fullCharge = number("NominalChargeCapacity") ?? number("FullChargeCapacity") ?? number("AppleRawMaxCapacity")
         designCapacity = number("DesignCapacity")
         cycles = number("CycleCount")
-        temperature = number("Temperature").map { Double($0) / 100 }
+        temperature = Self.temperature(in: registry)
         voltage = number("Voltage").map { Double($0) / 1_000 }
         if let voltage, let current = number("InstantAmperage") ?? number("Amperage") {
             watts = voltage * Double(current) / 1_000
@@ -53,6 +54,12 @@ struct BatteryReading: Equatable {
         }
         serial = (registry["Serial"] ?? inner["Serial"]) as? String
         guard percent != nil || fullCharge != nil else { return nil }
+    }
+
+    /// In degrees Celsius. iOS counts in hundredths.
+    static func temperature(in registry: [String: Any]) -> Double? {
+        let value = registry["Temperature"] ?? (registry["BatteryData"] as? [String: Any])?["Temperature"]
+        return ((value as? NSNumber)?.doubleValue ?? (value as? Int).map(Double.init)).map { $0 / 100 }
     }
 
     init() {}

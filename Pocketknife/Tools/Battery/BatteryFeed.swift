@@ -18,10 +18,20 @@ enum BatteryFeed {
 
     private static func read(from client: OpaquePointer) throws -> BatteryReading {
         for name in ["IOPMPowerSource", "AppleSmartBattery"] {
-            var node: plist_t?
-            try LinkError.check(.service("read the battery"), diagnostics_relay_client_ioregistry(client, nil, nil, name, &node))
-            if let registry = Plist.take(node) as? [String: Any], let reading = BatteryReading(registry: registry) { return reading }
+            guard var reading = try entry(name, from: client).flatMap(BatteryReading.init(registry:)) else { continue }
+            // Since iOS 27.2 the temperature is only there.
+            if reading.temperature == nil, let pack = try entry("AppleSmartBatteryPack", from: client) {
+                reading.temperature = BatteryReading.temperature(in: pack)
+            }
+            return reading
         }
         throw LinkError(.service("read the battery"), detail: "No battery entry")
+    }
+
+    /// One of the entries in iOS's list of hardware.
+    private static func entry(_ name: String, from client: OpaquePointer) throws -> [String: Any]? {
+        var node: plist_t?
+        try LinkError.check(.service("read the battery"), diagnostics_relay_client_ioregistry(client, nil, nil, name, &node))
+        return Plist.take(node) as? [String: Any]
     }
 }

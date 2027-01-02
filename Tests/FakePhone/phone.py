@@ -1,7 +1,8 @@
 """A made-up iPhone for the device tests. It answers like the real developer services, with known values.
 
 Every service gets a port of its own. The list is printed as `name=port` lines, then READY.
-Say `quiet`, `drop`, `deny` or `odd` on standard input to make it misbehave, and `ok` to end that.
+Say `quiet`, `drop`, `deny` or `odd` on standard input to make it misbehave, `newer` to make it answer like the
+newest iOS where that is different, and `ok` to end that.
 `tell jit` prints what the debugger was asked to do, and so on for everything in STATE.
 """
 import asyncio
@@ -21,6 +22,14 @@ BATTERY = {
     "CycleCount": 214, "Temperature": 3120, "Voltage": 4020, "InstantAmperage": 4450, "TimeRemaining": 41,
     "Serial": "F5D000000000000", "AdapterDetails": {"Watts": 20, "Voltage": 9000, "Current": 2220, "Description": "usb host", "IsWireless": False},
 }
+# The same on iOS 27.2, where some of it moved.
+NEWER_BATTERY = {
+    "IOPMPowerSource": {
+        "Voltage": 4499, "InstantAmperage": 5, "CurrentCapacity": 100, "IsCharging": False, "ExternalConnected": True,
+        "FullyCharged": True, "CycleCount": 1, "BatteryData": {"DesignCapacity": 4830, "FullChargeCapacity": 4650},
+    },
+    "AppleSmartBatteryPack": {"BatteryData": {"Temperature": 2669, "DesignCapacity": 1900}},
+}
 APPS = {
     "com.example.kite": {"CFBundleDisplayName": "Kite", "ApplicationType": "User", "CFBundleExecutable": "Kite",
                          "Path": "/private/var/containers/Bundle/Application/A1/Kite.app", "CFBundleShortVersionString": "3.1",
@@ -36,11 +45,18 @@ APPS = {
     "com.apple.hidden": {"CFBundleDisplayName": "Hidden", "ApplicationType": "Hidden", "CFBundleExecutable": "Hidden",
                          "SBAppTags": ["hidden"], "Path": "/Applications/Hidden.app"},
 }
+LOCKDOWN = {"ModelNumber": "MYW33", "RegionInfo": "LL/A", "HardwareModel": "D94AP", "BuildVersion": "24A348", "SerialNumber": "F0000000TEST",
+            "FirmwareVersion": "iBoot-13822.1.2", "BasebandVersion": "2.40.01", "WiFiAddress": "a0:b1:c2:d3:e4:f5",
+            "BluetoothAddress": "a0:b1:c2:d3:e4:f6", "ActivationState": "Activated", "UniqueChipID": 1234567890}
 PROCESSES = [
     {"pid": 0, "name": "kernel_task", "isApplication": False}, {"pid": 41, "name": "locationd", "isApplication": False},
     {"pid": 310, "name": "MobileSafari", "realAppName": "/Applications/MobileSafari.app/MobileSafari", "isApplication": True},
     {"pid": 420, "name": "Kite", "realAppName": "/private/var/containers/Bundle/Application/A1/Kite.app/Kite", "isApplication": True},
 ]
+# What the taps say about them. A real iPhone has around 600, most of them asleep.
+MEASURED = {pid: {"pid": pid, "name": name, "cpuUsage": usage, "physFootprint": memory} for pid, name, usage, memory in [
+    (0, "kernel_task", 11.5, 30_000_000), (310, "MobileSafari", 84.0, 412_000_000), (420, "Kite", 24.0, 1_500_000_000),
+    (41, "locationd", None, 9_000_000), *((1_000 + n, f"daemon-with-a-long-name-{n}", 0.01, 2_000_000 + n) for n in range(600))]}
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c020000000b4944415478da63fcff1f0003030200efbfa7db0000000049454e44ae426082")
 LAYOUT = [[["com.apple.mobilesafari"], [{"displayIdentifier": "com.example.kite", "displayName": "Kite"}, {"displayName": "Games", "listType": "folder", "iconLists": [[{"displayIdentifier": "com.example.dice"}]]}]]]
 STATE = {"layout": [[{"displayIdentifier": "com.apple.mobilesafari"}], [{"displayIdentifier": "com.example.kite"}, {"displayName": "Games", "listType": "folder", "iconLists": [[{"displayIdentifier": "com.example.dice"}]]}]], "unlimited": [], "running": list(PROCESSES), "beats": 0, "jit": {}}
@@ -74,6 +90,9 @@ async def diagnostics(link):
             return await link.write({"Status": "Success"})
         if MOOD["now"] == "deny":
             await link.write({"Status": "Failure"})
+        elif MOOD["now"] == "newer":
+            entry = NEWER_BATTERY.get(request.get("EntryClass"))
+            await link.write({"Status": "Success", "Diagnostics": {"IORegistry": entry} if entry else {}})
         elif request.get("EntryClass") in ("IOPMPowerSource", "AppleSmartBattery") or request.get("EntryName") == "AppleSmartBattery":
             await link.write({"Status": "Success", "Diagnostics": {"IORegistry": BATTERY}})
         else:
@@ -113,11 +132,24 @@ def log_entry(pid, level, process, image, message, subsystem="", category=""):
     image, message = text(image), text(message)
     labels = (text(subsystem), text(category)) if subsystem else (b"", b"")
     now = time.time()
-    head = bytes(9) + struct.pack("<I", pid) + struct.pack("<Q", pid) + bytes(16) + bytes(18)
+    head = struct.pack("<BII", 2, 8, 129) + struct.pack("<I", pid) + struct.pack("<Q", pid) + bytes(16) + bytes(18)
     head += struct.pack("<QI", int(now), int(now % 1 * 1e6)) + bytes(1) + bytes([level]) + bytes(38)
-    head += struct.pack("<HHHIII", len(image), len(message), 0, 64, len(labels[0]), len(labels[1])) + bytes(4)
+    head += struct.pack("<HIIII", len(image), len(message), 64, len(labels[0]), len(labels[1])) + bytes(4)
     body = head + text(process) + image + message + labels[0] + labels[1]
     return b"\x02" + struct.pack("<I", len(body)) + body
+
+
+# Two records as real iPhones sent them, from the tests of pymobiledevice3: the start of an activity on iOS 27.0,
+# and a message on iOS 27.4.
+REAL_RECORDS = [bytes.fromhex(x) for x in (
+    "020200000081000000f5000000f5000000000000001479ae4d23f432da85f682c2a31afb7f1700aa070100000000807308010000000080fe73cc6a00000000cef5030002011302fc06ed01"
+    "c4af6d1b0a00000084500000000000001479ae4d23f432da85f682c2a31afb7f170015000000000000000000685c08000000000000002f7573722f6c6962657865632f6c6f636174696f6e"
+    "64002f7573722f6c6962657865632f6c6f636174696f6e6400434c3a20496e636f6d696e67206d65737361676500",
+    "020800000081000000260000002600000000000000912b09e66e2f3de1b9c92c687f68de321b007a050500000000800000000000000000d953296b0000000096d7060004022402b43c514a"
+    "3c1da95ac1010000e1f9050000000000c3e6b7f190b0351385277fafab09efe746001200000038b003001700000008000000000000002f7573722f6c6962657865632f72756e6e696e6762"
+    "6f61726464002f53797374656d2f4c6962726172792f507269766174654672616d65776f726b732f52756e6e696e67426f6172642e6672616d65776f726b2f52756e6e696e67426f617264"
+    "0050726f63657373696e67206576656e747300636f6d2e6170706c652e72756e6e696e67626f6172640067656e6572616c00"
+)]
 
 
 async def os_trace(link):
@@ -138,8 +170,11 @@ async def os_trace(link):
                 log_entry(420, 0, "/private/var/containers/Bundle/Application/A1/Kite.app/Kite", "/usr/lib/libobjc.A.dylib", f"Loaded level {count}", "com.example.kite", "game"),
                 log_entry(41, 16, "/usr/libexec/locationd", "/usr/libexec/locationd", "Couldn’t get a fix é"),
                 log_entry(0, 2, "/kernel", "/kernel", "debug line"),
+                *(b"\x02" + struct.pack("<I", len(record)) + record for record in REAL_RECORDS),
             ):
                 link.writer.write(entry)
+            if count == 2:
+                link.writer.write(log_entry(1, 0, "/a", "/b", "long" * 20_000, "com.example.long", "x"))
             count += 1
         await link.writer.drain()
         await asyncio.sleep(0.02)
@@ -163,6 +198,13 @@ async def pcapd(link):
                      packet(310, "MobileSafari", tcp((192, 168, 1, 24), (1, 1, 1, 1), 443, b"y" * 400), 0)):
             await link.write(data)
         await asyncio.sleep(0.05)
+
+
+async def lockdown(link):
+    while True:
+        request = await link.read()
+        key = request.get("Key")
+        await link.write({"Request": request["Request"], "Value": LOCKDOWN.get(key) if key else LOCKDOWN})
 
 
 async def heartbeat(link):
@@ -229,16 +271,26 @@ async def debugserver(reader, writer):
 
 # MARK: the instruments service, which speaks DTX
 
+class Measurement:
+    """What the taps send. iOS puts every one of them into an object of its own."""
+
+    def __init__(self, value, kind="DTSysmonTapMessage"):
+        self.value, self.kind = value, kind
+
+
 def archive(value):
     """NSKeyedArchiver, as far as it is needed here."""
     objects, classes = ["$null"], {}
 
     def add(item):
-        if item is None:
-            return UID(0)
         objects.append(None)
         place = len(objects) - 1
-        if isinstance(item, (list, tuple)):
+        if item is None:
+            # Lists can't hold nothing, so iOS puts this object in its place.
+            objects[place] = {"$class": kind("NSNull")}
+        elif isinstance(item, Measurement):
+            objects[place] = {"DTTapMessagePlist": add(item.value), "$class": kind(item.kind, "DTTapMessage")}
+        elif isinstance(item, (list, tuple)):
             objects[place] = {"NS.objects": [add(x) for x in item], "$class": kind("NSArray")}
         elif isinstance(item, dict):
             objects[place] = {"NS.keys": [add(k) for k in item], "NS.objects": [add(v) for v in item.values()], "$class": kind("NSDictionary")}
@@ -248,9 +300,9 @@ def archive(value):
             objects[place] = item
         return UID(place)
 
-    def kind(name):
+    def kind(name, *parents):
         if name not in classes:
-            objects.append({"$classname": name, "$classes": [name, "NSObject"]})
+            objects.append({"$classname": name, "$classes": [name, *parents, "NSObject"]})
             classes[name] = UID(len(objects) - 1)
         return classes[name]
 
@@ -258,9 +310,19 @@ def archive(value):
     return plistlib.dumps({"$version": 100_000, "$archiver": "NSKeyedArchiver", "$top": {"root": top}, "$objects": objects}, fmt=plistlib.FMT_BINARY)
 
 
-def unarchive_text(data):
+def unarchive(data):
+    """NSKeyedUnarchiver, as far as it is needed here."""
     plist = plistlib.loads(data)
-    return plist["$objects"][plist["$top"]["root"].data]
+    objects = plist["$objects"]
+
+    def read(item):
+        item = objects[item.data] if isinstance(item, UID) else item
+        if not isinstance(item, dict):
+            return None if item == "$null" else item
+        values = [read(x) for x in item.get("NS.objects", [])]
+        return dict(zip([read(x) for x in item["NS.keys"]], values)) if "NS.keys" in item else values
+
+    return read(plist["$top"]["root"])
 
 
 class DTX:
@@ -297,7 +359,7 @@ class DTX:
         body = await self.reader.readexactly(length)
         _, aux_length, total = struct.unpack_from("<III", body)
         aux, payload = body[16:16 + aux_length], body[16 + aux_length:16 + total]
-        return number, channel, bool(wants_reply), unarchive_text(payload) if payload else None, self.arguments(aux)
+        return number, channel, bool(wants_reply), unarchive(payload) if payload else None, self.arguments(aux)
 
     @staticmethod
     def arguments(aux):
@@ -326,7 +388,7 @@ class DTX:
             number, channel, wants_reply, selector, arguments = await self.read()
             if channel == 0:
                 if selector == "_requestChannelWithCode:identifier:":
-                    self.names[arguments[0]] = unarchive_text(arguments[1])
+                    self.names[arguments[0]] = unarchive(arguments[1])
                     self.send(0, answering=number, kind=0)
                 await self.writer.drain()
                 continue
@@ -350,18 +412,27 @@ class DTX:
     async def deviceinfo(self, channel, number, selector, _):
         answers = {
             "runningProcesses": STATE["running"],
-            "sysmonProcessAttributes": ["pid", "name", "cpuUsage", "physFootprint", "memResidentSize", "threadCount"],
-            "sysmonSystemAttributes": ["physMemSize", "vmUsedCount", "vmFreeCount", "vmCompressorPageCount"],
+            "sysmonProcessAttributes": list(next(iter(MEASURED.values()))) + ["memResidentSize", "threadCount"],
+            "sysmonSystemAttributes": ["vmFreeCount", "vmUsedCount", "physMemSize", "vmCompressorPageCount"],
         }
         self.send(channel, answers.get(selector), answering=number, kind=3)
 
-    async def sysmontap(self, channel, number, selector, _):
+    async def sysmontap(self, channel, number, selector, arguments):
+        if selector == "setConfig:":
+            self.config = unarchive(arguments[0])
         if selector == "start":
-            self.send(channel, {"k": 2})
-            system = {"CPUCount": 6, "EnabledCPUs": 6, "SystemCPUUsage": {"CPU_TotalLoad": 228.0}, "System": [8_589_934_592], "Type": 41}
-            # In the order the app asked for: pid, name, cpuUsage, physFootprint.
-            rows = {0: [0, "kernel_task", 11.5, 30_000_000], 310: [310, "MobileSafari", 84.0, 412_000_000], 420: [420, "Kite", 24.0, 1_500_000_000], 41: [41, "locationd", None, 9_000_000]}
-            self.repeat(0.1, lambda: self.send(channel, [system, {"Processes": rows, "Type": 5}], pieces=3))
+            self.send(channel, Measurement({"k": 0, "tv": 65_536}))
+            if not self.config["sysAttrs"]:
+                return  # Nobody has seen an iPhone answer that, so this one doesn't either.
+            system = {"CPUCount": 6, "EnabledCPUs": 6, "SystemCPUUsage": {"CPU_TotalLoad": 228.0}, "System": [1_000] * len(self.config["sysAttrs"]), "Type": 41}
+            turn = {"n": 0}
+            def measure():
+                turn["n"] += 1
+                # Usage is a difference, so the first time there is none.
+                rows = {pid: [None if x == "cpuUsage" and turn["n"] == 1 else row.get(x) for x in self.config["procAttrs"]] for pid, row in MEASURED.items()}
+                self.send(channel, Measurement([system]))
+                self.send(channel, Measurement([{"Processes": rows, "Type": 5}]), pieces=3)
+            self.repeat(0.1, measure)
 
     async def opengl(self, channel, number, selector, _):
         if selector == "startSamplingAtTimeInterval:":
@@ -389,7 +460,7 @@ class DTX:
     async def processcontrol(self, channel, number, selector, arguments):
         if selector.startswith("launchSuspended"):
             # Apps that run already come to the front with the number they have.
-            name = APPS[unarchive_text(arguments[1])]["CFBundleExecutable"]
+            name = APPS[unarchive(arguments[1])]["CFBundleExecutable"]
             known = [x["pid"] for x in STATE["running"] if x["name"] == name]
             if not known:
                 STATE["running"] = STATE["running"] + [{"pid": 777, "name": name, "isApplication": True}]
@@ -410,6 +481,7 @@ class DTX:
 
 PLIST_SERVICES = {
     "com.apple.mobile.diagnostics_relay.shim.remote": diagnostics, "com.apple.springboardservices.shim.remote": springboard,
+    "com.apple.mobile.lockdown.remote.trusted": lockdown,
     "com.apple.mobile.installation_proxy.shim.remote": installation, "com.apple.os_trace_relay.shim.remote": os_trace,
     "com.apple.pcapd.shim.remote": pcapd, "com.apple.mobile.heartbeat.shim.remote": heartbeat,
 }

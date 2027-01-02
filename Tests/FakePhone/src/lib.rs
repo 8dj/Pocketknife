@@ -42,7 +42,7 @@ pub unsafe extern "C" fn fake_phone_connect(
         return false;
     };
 
-    let (near, far) = tokio::io::duplex(1 << 20);
+    let (near, far) = tokio::io::duplex(1 << 16);
     let (mut from_library, mut to_library) = tokio::io::split(far);
     let handle = run_sync(async move {
         tokio::spawn(async move {
@@ -75,7 +75,10 @@ pub unsafe extern "C" fn fake_phone_connect(
                 }
             }
         });
-        AdapterHandle(Adapter::new(Box::new(near), library.into(), linux.into()).to_async_handle())
+        let mut adapter = Adapter::new(Box::new(near), library.into(), linux.into());
+        // As the library does for a real iPhone.
+        adapter.set_mss(8_192 - 60);
+        AdapterHandle(adapter.to_async_handle())
     });
 
     unsafe {
@@ -124,7 +127,8 @@ fn open_network(number: u8, address: Ipv4Addr) -> Option<i32> {
             libc::ioctl(socket, command as _, &mut request) == 0
         };
         let has_address = set(libc::SIOCSIFADDR, address) && set(libc::SIOCSIFNETMASK, Ipv4Addr::new(255, 255, 255, 252));
-        request.ifr_ifru.ifru_mtu = 1_400;
+        // What iPhones use.
+        request.ifr_ifru.ifru_mtu = 16_000;
         libc::ioctl(socket, libc::SIOCSIFMTU as _, &mut request);
         request.ifr_ifru.ifru_flags = (libc::IFF_UP | libc::IFF_RUNNING) as i16;
         let is_up = libc::ioctl(socket, libc::SIOCSIFFLAGS as _, &mut request) == 0;

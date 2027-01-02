@@ -1353,6 +1353,25 @@ void idevice_plist_array_free(plist_t *plists, uintptr_t len);
 void idevice_outer_slice_free(void *slice, uintptr_t len);
 
 /**
+ * Clones an adapter handle
+ *
+ * Every clone talks to the same adapter, which stays alive until all clones
+ * and the streams connected through them are freed. Freeing a clone does not
+ * affect the others, but `adapter_close` on any clone shuts the adapter down
+ * for all of them.
+ *
+ * # Arguments
+ * * [`handle`] - The adapter handle to clone
+ *
+ * # Returns
+ * A new handle to free with `adapter_free`, or null if `handle` is null
+ *
+ * # Safety
+ * `handle` must be a valid pointer to a handle allocated by this library
+ */
+struct AdapterHandle *adapter_clone(const struct AdapterHandle *handle);
+
+/**
  * Connects the adapter to a specific port
  *
  * # Arguments
@@ -4418,7 +4437,7 @@ struct IdeviceFfiError *screenshot_client_new(struct RemoteServerHandle *server,
 /**
  * Frees a [`ScreenshotClientHandle`].
  *
- * This releases all memory associated with the handle.
+ * This releases all memory associated with the handle.  
  * After calling this function, the handle pointer must not be used again.
  *
  * # Arguments
@@ -5540,12 +5559,12 @@ struct IdeviceFfiError *installcoordination_proxy_query_app_path(struct Installc
 void installcoordination_proxy_client_free(struct InstallcoordinationProxyHandle *handle);
 
 /**
- * Connects to the Location Simulation service using a provider
+ * Connects to the Location Simulation service using a provider  
  * This is the location_simulation api for iOS 16 and below
  * You must have a developer disk image mounted to use this API
  *
- * # Safety
- * `provider` must be valid; `client` must be a non-null pointer to store the handle.
+ * # Safety  
+ * `provider` must be valid; `client` must be a non-null pointer to store the handle.  
  */
 struct IdeviceFfiError *lockdown_location_simulation_connect(struct IdeviceProviderHandle *provider,
                                                              struct LocationSimulationServiceHandle **handle);
@@ -5586,10 +5605,10 @@ struct IdeviceFfiError *lockdown_location_simulation_set(struct LocationSimulati
 struct IdeviceFfiError *lockdown_location_simulation_clear(struct LocationSimulationServiceHandle *handle);
 
 /**
- * Frees a LocationSimulationService handle
- *
- * # Safety
- * `handle` must be a pointer returned by `lockdown_location_simulation_connect`.
+ * Frees a LocationSimulationService handle  
+ *  
+ * # Safety  
+ * `handle` must be a pointer returned by `lockdown_location_simulation_connect`.  
  */
 void lockdown_location_simulation_free(struct LocationSimulationServiceHandle *handle);
 
@@ -5748,22 +5767,22 @@ struct IdeviceFfiError *lockdownd_get_value(struct LockdowndClientHandle *client
 struct IdeviceFfiError *lockdownd_enter_recovery(struct LockdowndClientHandle *client);
 
 /**
- * Sets a value in lockdownd
- *
- * # Arguments
- * * `client` - A valid LockdowndClient handle
- * * `key` - The key to set (null-terminated string)
- * * `value` - The value to set as a plist
- * * `domain` - The domain to set in (null-terminated string, optional)
- *
- * # Returns
- * An IdeviceFfiError on error, null on success
- *
- * # Safety
- * `client` must be a valid pointer to a handle allocated by this library
- * `key` must be a valid null-terminated string
- * `value` must be a valid plist
- * `domain` must be a valid null-terminated string or NULL
+ * Sets a value in lockdownd  
+ *  
+ * # Arguments  
+ * * `client` - A valid LockdowndClient handle  
+ * * `key` - The key to set (null-terminated string)  
+ * * `value` - The value to set as a plist  
+ * * `domain` - The domain to set in (null-terminated string, optional)  
+ *  
+ * # Returns  
+ * An IdeviceFfiError on error, null on success  
+ *  
+ * # Safety  
+ * `client` must be a valid pointer to a handle allocated by this library  
+ * `key` must be a valid null-terminated string  
+ * `value` must be a valid plist  
+ * `domain` must be a valid null-terminated string or NULL  
  */
 struct IdeviceFfiError *lockdownd_set_value(struct LockdowndClientHandle *client,
                                             const char *key,
