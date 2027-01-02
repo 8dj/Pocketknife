@@ -96,7 +96,9 @@ final class PassTests: XCTestCase {
         // This checks the signature with the key that is inside.
         run("openssl", "req", "-in", "request.csr", "-verify", "-noout")
         let words = String(decoding: run("openssl", "req", "-in", "request.csr", "-noout", "-text"), as: UTF8.self)
-        for part in ["Subject: CN = Pocketknife", "Public-Key: (2048 bit)", "sha256WithRSAEncryption"] { XCTAssertTrue(words.contains(part), "\(part) isn’t in\n\(words)") }
+        // Versions of OpenSSL put their spaces in different places.
+        let dense = words.replacingOccurrences(of: " ", with: "")
+        for part in ["Subject:CN=Pocketknife\n", "Public-Key:(2048bit)", "sha256WithRSAEncryption"] { XCTAssertTrue(dense.contains(part), "\(part) isn’t in\n\(words)") }
         // And this is what Apple does with it.
         run("openssl", "x509", "-req", "-in", "request.csr", "-CA", "middle.pem", "-CAkey", "middle.key", "-out", "answer.pem", "-days", "30", "-set_serial", "9", "-subj", "/UID=pass.a.b/OU=TEAM")
         XCTAssertEqual(try PassCertificate(file: read("answer.pem")).publicKey, PassRequest.publicKey(from: read("pass.public")))

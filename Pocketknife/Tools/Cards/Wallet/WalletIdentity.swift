@@ -1,4 +1,5 @@
 import CryptoKit
+import Foundation
 import Security
 
 /// The certificate for Wallet with the secret key that belongs to it.
