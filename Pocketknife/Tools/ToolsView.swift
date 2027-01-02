@@ -135,16 +135,15 @@ private struct LocationCard: View {
             .accessibilityHidden(!isMapShown)
         }
         .card(cornerRadius: 30)
-        .onAppear {
-            if isMapShown { real.start() }
-        }
+        .onAppear { if isMapShown { real.start(for: .tools) } }
+        .onDisappear { real.stop(for: .tools) }
     }
 
     private func showOrHideMap() {
         let show = !isMapShown
         withAnimation(.snappy(duration: 0.4)) { isMapShown = show }
         Preferences.isMapShown = show
-        if show { real.start() }
+        if show { real.start(for: .tools) } else { real.stop(for: .tools) }
     }
 
     private var status: some View {

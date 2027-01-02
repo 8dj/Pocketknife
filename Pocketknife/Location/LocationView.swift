@@ -37,7 +37,8 @@ struct LocationView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .swipeBack { dismiss() }
-        .onAppear { RealLocation.shared.start() }
+        .onAppear { RealLocation.shared.start(for: .location) }
+        .onDisappear { RealLocation.shared.stop(for: .location) }
         .alert("Location", isPresented: hasProblem) {
             Button("OK", role: .cancel) {}
         } message: {

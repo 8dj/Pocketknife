@@ -10,9 +10,12 @@ final class RealLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
     @Published private(set) var coordinate: CLLocationCoordinate2D?
     @Published private(set) var isDenied = false
 
+    /// Pages that show it. The satellites stay off when none is open.
+    enum Page { case tools, location }
+
     private let manager = CLLocationManager()
     private var isFrozen = false
-    private var wantsUpdates = false
+    private var pages: Set<Page> = []
 
     private override init() {
         super.init()
@@ -21,8 +24,17 @@ final class RealLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
         manager.distanceFilter = 10
     }
 
-    func start() {
-        wantsUpdates = true
+    func start(for page: Page) {
+        pages.insert(page)
+        start()
+    }
+
+    func stop(for page: Page) {
+        pages.remove(page)
+        if pages.isEmpty { manager.stopUpdatingLocation() }
+    }
+
+    private func start() {
         switch manager.authorizationStatus {
         case .notDetermined:
             manager.requestWhenInUseAuthorization()
@@ -34,11 +46,6 @@ final class RealLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
     }
 
-    func stop() {
-        wantsUpdates = false
-        manager.stopUpdatingLocation()
-    }
-
     func freeze() { isFrozen = true }
 
     /// iOS keeps reporting the fake spot for a moment after it is turned off.
@@ -48,7 +55,7 @@ final class RealLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
             guard !LocationModel.shared.isFaking else { return }
             isFrozen = false
             // Updates only come after moving, so this asks for a fresh one.
-            guard wantsUpdates else { return }
+            guard !pages.isEmpty else { return }
             manager.stopUpdatingLocation()
             start()
         }
@@ -56,7 +63,7 @@ final class RealLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         MainActor.assumeIsolated {
-            if wantsUpdates { start() }
+            if !pages.isEmpty { start() }
         }
     }
 
