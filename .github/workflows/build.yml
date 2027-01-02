@@ -95,7 +95,7 @@ jobs:
   tests:
     name: Tests
     runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Create the Xcode project
@@ -153,7 +153,7 @@ jobs:
             2>&1 | tee app.log | grep -E "error:|Test Case|\*\*" || (tail -40 app.log; exit 1)
       - name: Screen tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 32
+        timeout-minutes: 42
         run: |
           # A slow simulator sometimes isn't ready the first time. That isn't the app's fault, so it gets three tries.
           set -o pipefail

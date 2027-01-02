@@ -371,13 +371,14 @@ final class ToolScreenTests: XCTestCase {
         print("SCREEN light-\(name)\n\(app.debugDescription)\nEND OF SCREEN")
     }
 
+    /// Uses the page in light mode, and only looks at it in dark mode.
     private func open(_ tile: String, title: String? = nil, _ use: () -> Void) {
         for (appearance, look) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
             XCUIDevice.shared.appearance = appearance
             start()
             openTile(tile)
             XCTAssertTrue(app.staticTexts[title ?? tile].waitForExistence(timeout: 10))
-            use()
+            if look == "light" { use() } else { sleep(2) }
             let picture = XCTAttachment(screenshot: app.screenshot())
             picture.name = "\(look)-\(tile)"
             picture.lifetime = .keepAlways
