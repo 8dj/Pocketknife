@@ -107,11 +107,8 @@ struct HomeLayout {
     private func write(over tunnel: Tunnel) throws {
         let step = LinkError.Step.service("change your Home Screen")
         try tunnel.with(step, open: springboard_services_connect_rsd, close: springboard_services_free) { client in
-            try Plist.lend(lists) { try LinkError.check(step, springboard_services_set_icon_state(client, $0, Self.version)) }
-            // The iPhone says nothing back. Asking for something else makes sure that it got this far.
-            var node: plist_t?
-            try LinkError.check(step, springboard_services_get_icon_state(client, Self.version, &node))
-            _ = Plist.take(node)
+            // The answer doesn't say what iOS did with it.
+            try Plist.lend(lists) { try LinkError.check(step, springboard_services_set_icon_state(client, $0, nil)) }
         }
     }
 

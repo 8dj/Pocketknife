@@ -8743,8 +8743,8 @@ struct IdeviceFfiError *springboard_services_get_icon_state(struct SpringBoardSe
                                                             plist_t *icon_state);
 
 /**
- * Replaces the layout of the Home Screen. The device doesn't answer, so read the layout
- * back afterwards to know what it did with it.
+ * Replaces the layout of the Home Screen. The device answers with an empty message, and very old ones
+ * not at all, so read the layout back afterwards to know what it did with it.
  *
  * # Arguments
  * * `client` - A valid SpringBoardServicesClient handle

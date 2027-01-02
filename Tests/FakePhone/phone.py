@@ -103,6 +103,9 @@ async def springboard(link):
             await link.write(STATE["layout"])
         elif request["command"] == "setIconState":
             STATE["layout"] = request["iconState"]
+            # Not even a property list, just the length of nothing.
+            link.writer.write(struct.pack(">I", 0))
+            await link.writer.drain()
 
 
 async def installation(link):

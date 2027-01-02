@@ -84,7 +84,7 @@ index e7223b0..3cbb7c0 100644
 +        .into_raw()
 +}
 diff --git a/ffi/src/springboardservices.rs b/ffi/src/springboardservices.rs
-index 77d10d1..84aaa5a 100644
+index 77d10d1..79b54d5 100644
 --- a/ffi/src/springboardservices.rs
 +++ b/ffi/src/springboardservices.rs
 @@ -1,5 +1,5 @@
@@ -103,7 +103,7 @@ index 77d10d1..84aaa5a 100644
  
  use crate::{
      IdeviceFfiError, IdeviceHandle, ffi_err, provider::IdeviceProviderHandle, run_sync,
-@@ -360,3 +360,94 @@ pub unsafe extern "C" fn springboard_services_free(handle: *mut SpringBoardServi
+@@ -360,3 +360,104 @@ pub unsafe extern "C" fn springboard_services_free(handle: *mut SpringBoardServi
          let _ = unsafe { Box::from_raw(handle) };
      }
  }
@@ -147,8 +147,8 @@ index 77d10d1..84aaa5a 100644
 +    }
 +}
 +
-+/// Replaces the layout of the Home Screen. The device doesn't answer, so read the layout
-+/// back afterwards to know what it did with it.
++/// Replaces the layout of the Home Screen. The device answers with an empty message, and very old ones
++/// not at all, so read the layout back afterwards to know what it did with it.
 +///
 +/// # Arguments
 +/// * `client` - A valid SpringBoardServicesClient handle
@@ -181,7 +181,17 @@ index 77d10d1..84aaa5a 100644
 +    let res = run_sync(async move {
 +        client
 +            .set_icon_state_with_version(state, format_version.as_deref())
-+            .await
++            .await?;
++        // Without this, the next request on this connection would read this answer instead of its own.
++        let answer = async {
++            let size = client.idevice.read_raw(4).await?;
++            let size = u32::from_be_bytes([size[0], size[1], size[2], size[3]]);
++            client.idevice.read_raw(size.min(1 << 20) as usize).await
++        };
++        match tokio::time::timeout(std::time::Duration::from_secs(5), answer).await {
++            Ok(Ok(_)) | Err(_) => Ok(()),
++            Ok(Err(e)) => Err(e),
++        }
 +    });
 +    match res {
 +        Ok(()) => null_mut(),
