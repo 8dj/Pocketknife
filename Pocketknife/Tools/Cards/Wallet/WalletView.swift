@@ -1,5 +1,6 @@
 import PassKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Where the certificate for Wallet comes from. It's only needed once.
 struct WalletView: View {

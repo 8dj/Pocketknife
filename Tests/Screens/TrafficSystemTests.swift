@@ -45,7 +45,7 @@ final class TrafficSystemTests: XCTestCase {
     private func load(_ address: String, shows text: String) {
         safari.open(URL(string: address)!)
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
-        let page = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let page = safari.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 60), "\(address) didn’t load")
     }
 

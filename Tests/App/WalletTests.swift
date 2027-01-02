@@ -98,6 +98,33 @@ final class WalletTests: XCTestCase {
         print("WALLET pictures: \(PassPictures(picture(1_600, 1_000)).files.mapValues(\.count))")
     }
 
+    /// For looking at it from outside, because another process draws this sheet. Tests/Tools/look-at-wallet.sh does that.
+    func testTheSheet() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["WALLET_SHEET"] != nil, "Only when somebody looks")
+        let identity = try WalletIdentity.madeUp()
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        for (name, width, height) in [("wide", 1_600.0, 1_000.0), ("tall", 1_000, 1_500)] {
+            // Red, green, blue and yellow corners with a white line around them show which part can be seen.
+            let card = UIGraphicsImageRenderer(size: CGSize(width: width, height: height)).image { context in
+                for (index, color) in [UIColor.red, .green, .blue, .yellow].enumerated() {
+                    color.setFill()
+                    context.fill(CGRect(x: index % 2 == 0 ? 0 : width / 2, y: index < 2 ? 0 : height / 2, width: width / 2, height: height / 2))
+                }
+                UIColor.white.setStroke()
+                context.cgContext.stroke(CGRect(x: 20, y: 20, width: width - 40, height: height - 40), width: 40)
+            }
+            let pictures = PassPictures(card)
+            let data = try identity.pass(description: PassFile.description(id: name, certificate: identity.certificate, back: pictures.color), pictures: pictures.files)
+            let sheet = try XCTUnwrap(PKAddPassesViewController(pass: try PKPass(data: data)))
+            window.rootViewController?.present(sheet, animated: false)
+            print("WALLET SHEET \(name) is open")
+            try await Task.sleep(for: .seconds(20))
+            sheet.dismiss(animated: false)
+            print("WALLET SHEET \(name) is closed")
+            try await Task.sleep(for: .seconds(2))
+        }
+    }
+
     func testWalletTakesIt() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -1,4 +1,5 @@
 import CFNetwork
+import Network
 import XCTest
 @testable import Pocketknife
 
@@ -35,11 +36,34 @@ final class TrafficProxyTests: XCTestCase {
         (try await session.data(from: URL(string: address)!).1 as? HTTPURLResponse)?.statusCode
     }
 
+    /// A page without encryption, asked for the way iOS does it with a proxy. Apps have to be allowed to load
+    /// those, and this one isn't.
+    private func statusOfAnOpenPage(_ address: String) async -> Int? {
+        let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: ProxyRules.port)!, using: .tcp)
+        defer { connection.cancel() }
+        let host = URL(string: address)?.host() ?? ""
+        let answer: Data? = await withCheckedContinuation { continuation in
+            connection.start(queue: .global())
+            connection.send(content: Data("GET \(address) HTTP/1.1\r\nHost: \(host)\r\nUser-Agent: Kite/12 CFNetwork/3826\r\nProxy-Connection: keep-alive\r\n\r\n".utf8), completion: .idempotent)
+            // Everything until the other side is done.
+            var all = Data()
+            func more() {
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
+                    all += data ?? Data()
+                    if isComplete || error != nil { continuation.resume(returning: error == nil ? all : nil) } else { more() }
+                }
+            }
+            more()
+        }
+        let words = answer.map { String(decoding: $0.prefix(40), as: UTF8.self).split(separator: " ") } ?? []
+        return words.count > 1 ? Int(words[1]) : nil
+    }
+
     func testAppsGoThroughIt() async throws {
         try await listen()
         let session = session()
         let secure = try await status("https://example.com/", over: session)
-        let open = try await status("http://example.com/", over: session)
+        let open = await statusOfAnOpenPage("http://example.com/")
         XCTAssertEqual([secure, open], [200, 200])
         try await Task.sleep(for: .seconds(2))
         print("TRAFFIC visits: \(recorder.visits.map { "\($0.app) \($0.host):\($0.port) \($0.sent)/\($0.received)" })")
@@ -51,7 +75,8 @@ final class TrafficProxyTests: XCTestCase {
         let readable = try XCTUnwrap(recorder.visits.first { $0.host == "example.com" && $0.port == 80 })
         XCTAssertFalse(readable.isEncrypted)
         XCTAssertNotNil(readable.end, "A page without encryption is over when it’s loaded")
-        XCTAssertEqual(recorder.apps.first?.name, "Pocketknife")
+        XCTAssertEqual(readable.app, "Kite")
+        XCTAssertEqual(Set(recorder.apps.map(\.name)), ["Pocketknife", "Kite"])
     }
 
     /// The setting stays when Pocketknife is closed, and the internet has to go on without it.
@@ -111,7 +136,9 @@ final class TrafficProxyTests: XCTestCase {
         let results = await withTaskGroup(of: Int?.self) { group in
             for index in 0..<40 {
                 let session = session()
-                group.addTask { @MainActor in try? await self.status("http\(index % 2 == 0 ? "s" : "")://example.com/?\(index)", over: session) }
+                group.addTask { @MainActor in
+                    index % 2 == 0 ? try? await self.status("https://example.com/?\(index)", over: session) : await self.statusOfAnOpenPage("http://example.com/?\(index)")
+                }
             }
             return await group.reduce(into: [Int?]()) { $0.append($1) }
         }

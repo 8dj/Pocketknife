@@ -114,7 +114,9 @@ enum MediaDownload {
     /// The title, without what files can't be called.
     static func name(for found: FoundMedia, kind: MediaChoice.Kind, fallback: String) -> String {
         let bad = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
-        let title = found.title.components(separatedBy: bad).joined(separator: " ").split(separator: " ").joined(separator: " ").prefix(60)
+        var title = found.title.components(separatedBy: bad).joined(separator: " ").split(separator: " ").joined(separator: " ").prefix(60)
+        // File names may have 255 bytes, and some emoji take more than twenty of them.
+        while title.utf8.count > 200 { title.removeLast() }
         let clean = title.trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         return "\(clean.isEmpty ? "Download" : clean).\(fallback)"
     }

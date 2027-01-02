@@ -14,6 +14,7 @@ final class SaverAppTests: XCTestCase {
         XCTAssertEqual(name("../../etc"), "etc.mp4")
         XCTAssertEqual(name("..."), "Download.mp4")
         XCTAssertEqual(name(String(repeating: "x", count: 200)).count, 64)
+        XCTAssertLessThan(name(String(repeating: "🤷🏽‍♀️", count: 60)).utf8.count, 255, "No file can be called that")
     }
 
     func testThePicturesAndSoundGoTogether() async throws {

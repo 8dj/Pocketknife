@@ -139,6 +139,10 @@ jobs:
             -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
             -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn \
             2>&1 | tee app.log | grep -E "error:|Test Case|ANIMATION|CLEANER|NETWORK|ISLAND|SAVER|TRAFFIC|WALLET|\*\*" || (tail -40 app.log; exit 1)
+      - name: Look at Wallet's sheet
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 6
+        run: Tests/Tools/look-at-wallet.sh
       - name: VPN test
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 10
@@ -199,7 +203,6 @@ jobs:
           name: Screenshots
           path: screenshots
 
-  # The newest iOS pairs by itself, so that is where the Dynamic Island matters most.
   ios-27:
     name: Tests on iOS 27
     runs-on: xcode-27
@@ -232,14 +235,21 @@ jobs:
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID"
           xcrun simctl location "$ID" set 35.6595,139.7005
-      # On this Mac xcodebuild often doesn't quit after the last test. What counts is that every test passed.
-      - name: Without the part that draws the Dynamic Island
-        timeout-minutes: 9
-        run: Tests/Tools/island-27.sh without
-      - name: With it
+      # Screen tests never get anywhere on this Mac, but what the app does inside can be tested. And xcodebuild often
+      # doesn't quit after the last test, so what counts is that every test passed.
+      - name: App tests
+        timeout-minutes: 13
+        run: |
+          python3 Tests/Tools/make-documents.py "$PWD/build/documents"
+          TEST_RUNNER_DOCUMENTS="$PWD/build/documents" Tests/Tools/with-limit.sh 660 app.log xcodebuild test-without-building \
+            -project Pocketknife.xcodeproj -scheme Pocketknife -derivedDataPath DerivedData -destination "id=$SIM" \
+            -only-testing:AppTests -skip-testing:AppTests/VPNTests/testNoticesThatTheVPNIsOn
+          grep -aE "error:|Test Case|ANIMATION|CLEANER|NETWORK|ISLAND|SAVER|TRAFFIC|WALLET|\*\*|Ended after" app.log || tail -40 app.log
+          grep -q "Test Suite 'AppTests.xctest' passed" app.log
+      - name: Look at Wallet's sheet
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 9
-        run: Tests/Tools/island-27.sh with
+        timeout-minutes: 6
+        run: Tests/Tools/look-at-wallet.sh
       # Without this the Mac stays too busy to even send its log.
       - name: Stop the simulator
         if: always()

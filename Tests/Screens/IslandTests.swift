@@ -46,8 +46,7 @@ final class IslandTests: XCTestCase {
         XCTAssertTrue(app.switches["Delivery"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.switches["Delivery"].value as? String, "1", "The switch doesn’t say that it runs")
         XCUIDevice.shared.press(.home)
-        sleep(4)
-        let closed = look("delivery, closed")
+        let closed = lookUntilItIsDrawn("delivery, closed")
         XCTAssertGreaterThan(closed.litPixels, 10, "The Dynamic Island is empty")
         XCTAssertTrue(closed.isOpen, "Nothing next to the camera")
         XCTAssertTrue(onSpringboard("min"), "It doesn’t say how long it takes")
@@ -160,6 +159,15 @@ final class IslandTests: XCTestCase {
         let island = measure()
         print("ISLAND \(moment): \(island)")
         return island
+    }
+
+    /// iOS starts the part that draws it only now, and a slow simulator takes its time.
+    private func lookUntilItIsDrawn(_ moment: String) -> Island {
+        let start = Date()
+        sleep(3)
+        for _ in 0..<12 where measure().litPixels <= 10 { sleep(2) }
+        print("ISLAND \(moment) after \(Int(Date().timeIntervalSince(start))) seconds")
+        return look(moment)
     }
 
     /// Follows the black around the camera outwards, then counts what is drawn inside that shape.
