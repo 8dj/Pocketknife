@@ -299,10 +299,15 @@ final class ToolScreenTests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 5), "No tile for the photo")
         keep("Vault")
         tile.tap()
-        let done = app.buttons["Done"].exists ? app.buttons["Done"] : app.navigationBars.buttons.firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 15), "It didn’t open")
+        let close = app.buttons.matching(NSPredicate(format: "identifier == 'QLOverlayDoneButtonAccessibilityIdentifier' OR label == 'Done'")).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 15), "It didn’t open")
         keep("Vault, looking at a photo")
-        done.tap()
+        // iOS hides its buttons after a moment, and a tap on the photo brings them back.
+        for _ in 0..<5 where !close.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = close.waitForExistence(timeout: 2)
+        }
+        close.tap()
         XCTAssertTrue(wait(for: "1 item"))
     }
 
