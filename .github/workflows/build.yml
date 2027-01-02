@@ -84,6 +84,8 @@ jobs:
           rm -rf Payload/Pocketknife.app/PlugIns
           zip -qry Pocketknife-No-Widget.ipa Payload
           ls -lh *.ipa
+      - name: Check the package
+        run: Tests/Tools/check-package.sh build/Pocketknife.xcarchive/Products/Applications/Pocketknife.app
       - uses: actions/upload-artifact@v4
         with:
           name: Pocketknife
